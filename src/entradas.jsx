@@ -5,7 +5,18 @@ import lupaIcon from './assets/Lupasvg.svg'
 import './main1.css'
 import './entradas.css'
 
-const GRID_HEADERS = ['ID', 'Componente', 'hora', 'fecha', 'Responsable', 'N/P', 'N/S']
+const GRID_HEADERS = [
+  'ID',
+  'Componente',
+  'Ingreso',
+  'Salida',
+  'Reingreso',
+  'hora',
+  'fecha',
+  'Responsable',
+  'N/P',
+  'N/S',
+]
 const FIELD_COUNT = 7
 const COMPONENTE_FIELD_INDEX = 1
 const HORA_FIELD_INDEX = 2
@@ -14,7 +25,6 @@ const RESPONSABLE_FIELD_INDEX = 4
 const N_P_FIELD_INDEX = 5
 const N_S_FIELD_INDEX = 6
 const ROWS_PER_PAGE = 16
-const MOVIMIENTOS = ['Entrada', 'Salida']
 const STORAGE_KEY = 'almacen2-entradas'
 
 const padFields = (fields) =>
@@ -34,43 +44,49 @@ const formatHora = (date = new Date()) => {
   return `${hours}:${minutes}`
 }
 
-const formatFecha = (date = new Date()) => {
-  const day = String(date.getDate()).padStart(2, '0')
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const year = String(date.getFullYear()).slice(-2)
-  return `${day}/${month}/${year}`
-}
-
-const maskHora = (raw) => {
-  const digits = String(raw).replace(/\D/g, '').slice(0, 4)
-  if (digits.length <= 2) return digits
-  return `${digits.slice(0, 2)}:${digits.slice(2)}`
-}
-
-const maskFecha = (raw) => {
-  const digits = String(raw).replace(/\D/g, '').slice(0, 6)
-  if (digits.length <= 2) return digits
-  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`
-  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
-}
-
 const getMovimientoClass = (movimiento) => {
   if (movimiento === 'Entrada') return ' estado-uso'
   if (movimiento === 'Salida') return ' estado-critico'
   return ''
 }
 
+const displayHora = (value) => {
+  const text = String(value ?? '').trim()
+  return text || '—'
+}
+
+const normalizeMemoria = (row) => {
+  const horaIngreso = String(row.horaIngreso ?? '').trim()
+  const horaSalida = String(row.horaSalida ?? '').trim()
+  const horaRegreso = String(row.horaRegreso ?? '').trim()
+
+  return {
+    ingreso: row.ingreso === true || Boolean(horaIngreso),
+    horaIngreso,
+    horaSalida,
+    horaRegreso,
+  }
+}
+
 const INITIAL_ROWS = [
   {
     id: 1,
-    movimiento: 'Entrada',
+    movimiento: '',
     descripcion: '',
+    ingreso: false,
+    horaIngreso: '',
+    horaSalida: '',
+    horaRegreso: '',
     fields: padFields([]),
   },
   {
     id: 2,
-    movimiento: 'Salida',
+    movimiento: '',
     descripcion: '',
+    ingreso: false,
+    horaIngreso: '',
+    horaSalida: '',
+    horaRegreso: '',
     fields: padFields([]),
   },
 ]
@@ -81,12 +97,20 @@ const loadStoredRows = () => {
     if (!raw) return INITIAL_ROWS
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_ROWS
-    return parsed.map((row) => ({
-      ...row,
-      movimiento: row.movimiento === 'Salida' ? 'Salida' : 'Entrada',
-      descripcion: row.descripcion ?? '',
-      fields: padFields(row.fields),
-    }))
+    return parsed.map((row) => {
+      const fields = padFields(row.fields)
+      const memoria = normalizeMemoria({ ...row, fields })
+      return {
+        ...row,
+        movimiento: row.movimiento === 'Salida' ? 'Salida' : 'Entrada',
+        descripcion: row.descripcion ?? '',
+        fields,
+        ingreso: memoria.ingreso,
+        horaIngreso: memoria.horaIngreso,
+        horaSalida: memoria.horaSalida,
+        horaRegreso: memoria.horaRegreso,
+      }
+    })
   } catch {
     return INITIAL_ROWS
   }
@@ -99,6 +123,9 @@ const rowMatchesFilter = (row, filter) => {
     String(row.id),
     row.movimiento ?? '',
     row.descripcion ?? '',
+    row.ingreso ? `ya ingreso ingreso ${row.horaIngreso ?? ''}` : '',
+    row.horaSalida ? `ya salio salida ${row.horaSalida}` : '',
+    row.horaRegreso ? `reingreso regreso ${row.horaRegreso}` : '',
     ...Array.from({ length: FIELD_COUNT }, (_, index) => getRowField(row, index)),
   ]
     .join(' ')
@@ -112,159 +139,110 @@ export default function Entradas({ onLogout, onBack }) {
   const [activePage, setActivePage] = useState(1)
   const [filterOpen, setFilterOpen] = useState(false)
   const [filterText, setFilterText] = useState('')
-  const [actionMode, setActionMode] = useState(null)
   const [selectedRowId, setSelectedRowId] = useState(null)
   const [rows, setRows] = useState(loadStoredRows)
   const [panelMinimized, setPanelMinimized] = useState(false)
   const [saveLabel, setSaveLabel] = useState('Guardar')
   const menuRef = useRef(null)
   const filterRef = useRef(null)
-  const skipFilterPageResetRef = useRef(false)
   const rowsRef = useRef(rows)
-  rowsRef.current = rows
+
+  useEffect(() => {
+    rowsRef.current = rows
+  }, [rows])
 
   const normalizedFilter = filterText.trim().toLowerCase()
   const visibleRows = rows.filter((row) => rowMatchesFilter(row, normalizedFilter))
   const totalPages = Math.max(1, Math.ceil(visibleRows.length / ROWS_PER_PAGE))
+  const currentPage = Math.min(activePage, totalPages)
   const paginatedRows = visibleRows.slice(
-    (activePage - 1) * ROWS_PER_PAGE,
-    activePage * ROWS_PER_PAGE
+    (currentPage - 1) * ROWS_PER_PAGE,
+    currentPage * ROWS_PER_PAGE
   )
   const emptySlotCount = Math.max(0, ROWS_PER_PAGE - paginatedRows.length)
   const selectedRow = rows.find((row) => row.id === selectedRowId) ?? null
-
-  const isRowEditable = (rowId) =>
-    selectedRowId === rowId && (actionMode === 'add' || actionMode === 'edit')
-
-  const updateRowMovimiento = (rowId, movimiento) => {
-    setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, movimiento } : row)))
-  }
 
   const updateRowDescripcion = (rowId, descripcion) => {
     setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, descripcion } : row)))
   }
 
-  const updateRowField = (rowId, index, value) => {
-    setRows((prev) =>
-      prev.map((row) => {
-        if (row.id !== rowId) return row
-        const fields = padFields(row.fields)
-        fields[index] = value
-        return { ...row, fields }
-      })
-    )
-  }
-
-  const renderTextCell = (row, index, label, editable, mask) => {
-    const value = getRowField(row, index)
-
-    return (
-      <div className="dashboard-cell">
-        {editable ? (
-          <input
-            type="text"
-            value={value}
-            onChange={(e) => updateRowField(row.id, index, mask ? mask(e.target.value) : e.target.value)}
-            onClick={(e) => e.stopPropagation()}
-            aria-label={label}
-          />
-        ) : (
-          value
-        )}
-      </div>
-    )
-  }
-
   const handleSelectRow = (rowId) => {
-    if (actionMode === 'add') return
     setSelectedRowId(rowId)
     setPanelMinimized(false)
   }
 
+  const handleGenerarIngreso = () => {
+    if (selectedRowId == null) return
+
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.id !== selectedRowId) return row
+
+        const hora = formatHora()
+        return {
+          ...row,
+          ingreso: true,
+          horaIngreso: hora,
+          movimiento: 'Entrada',
+        }
+      })
+    )
+  }
+
+  const handleGenerarSalida = () => {
+    if (selectedRowId == null) return
+
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.id !== selectedRowId) return row
+
+        const hora = formatHora()
+        return {
+          ...row,
+          horaSalida: hora,
+          movimiento: 'Salida',
+        }
+      })
+    )
+  }
+
+  const handleToggleReingreso = () => {
+    if (selectedRowId == null) return
+
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.id !== selectedRowId) return row
+
+        const yaRegreso = Boolean(String(row.horaRegreso ?? '').trim())
+        if (yaRegreso) {
+          return {
+            ...row,
+            horaRegreso: '',
+            movimiento: row.horaSalida ? 'Salida' : row.movimiento,
+          }
+        }
+
+        const hora = formatHora()
+        return {
+          ...row,
+          horaRegreso: hora,
+          movimiento: 'Entrada',
+        }
+      })
+    )
+  }
+
   const handleSavePanel = () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(rows))
-    setActionMode(null)
     setSaveLabel('Guardado')
     window.setTimeout(() => setSaveLabel('Guardar'), 1500)
   }
-
-  const handleAddClick = () => {
-    if (actionMode === 'add') {
-      setActionMode(null)
-      setSelectedRowId(null)
-      return
-    }
-
-    const now = new Date()
-    const nextId = rows.reduce((max, row) => Math.max(max, row.id), 0) + 1
-    const fields = padFields([])
-    fields[HORA_FIELD_INDEX] = formatHora(now)
-    fields[FECHA_FIELD_INDEX] = formatFecha(now)
-
-    const nextRows = [
-      ...rows,
-      {
-        id: nextId,
-        movimiento: 'Entrada',
-        descripcion: '',
-        fields,
-      },
-    ]
-    const targetPage = Math.max(1, Math.ceil(nextRows.length / ROWS_PER_PAGE))
-
-    skipFilterPageResetRef.current = true
-    setFilterText('')
-    setRows(nextRows)
-    setActivePage(targetPage)
-    setActionMode('add')
-    setSelectedRowId(nextId)
-  }
-
-  const handleEditClick = () => {
-    if (actionMode === 'edit') {
-      setActionMode(null)
-      setSelectedRowId(null)
-      return
-    }
-
-    setActionMode('edit')
-    setSelectedRowId(null)
-  }
-
-  const handleRemoveClick = () => {
-    if (actionMode === 'remove') {
-      if (selectedRowId === null) {
-        setActionMode(null)
-        return
-      }
-
-      setRows((prev) => prev.filter((row) => row.id !== selectedRowId))
-      setActionMode(null)
-      setSelectedRowId(null)
-      return
-    }
-
-    setActionMode('remove')
-    setSelectedRowId(null)
-  }
-
-  useEffect(() => {
-    if (activePage > totalPages) setActivePage(totalPages)
-  }, [activePage, totalPages])
 
   useEffect(() => {
     return () => {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(rowsRef.current))
     }
   }, [])
-
-  useEffect(() => {
-    if (skipFilterPageResetRef.current) {
-      skipFilterPageResetRef.current = false
-      return
-    }
-    setActivePage(1)
-  }, [normalizedFilter])
 
   useEffect(() => {
     if (!menuOpen) return
@@ -340,7 +318,10 @@ export default function Entradas({ onLogout, onBack }) {
                     type="text"
                     placeholder="Buscar..."
                     value={filterText}
-                    onChange={(e) => setFilterText(e.target.value)}
+                    onChange={(e) => {
+                      setFilterText(e.target.value)
+                      setActivePage(1)
+                    }}
                     autoFocus
                   />
                 ) : (
@@ -355,24 +336,17 @@ export default function Entradas({ onLogout, onBack }) {
               </div>
               <button
                 type="button"
-                className={`admin-action-box${actionMode === 'add' ? ' active' : ''}`}
-                onClick={handleAddClick}
+                className="admin-action-box"
+                onClick={handleGenerarIngreso}
               >
-                {actionMode === 'add' ? 'Confirmar' : 'Añadir movimiento'}
+                Generar ingreso
               </button>
               <button
                 type="button"
-                className={`admin-action-box${actionMode === 'remove' ? ' active' : ''}`}
-                onClick={handleRemoveClick}
+                className="admin-action-box"
+                onClick={handleGenerarSalida}
               >
-                {actionMode === 'remove' && selectedRowId !== null ? 'Confirmar' : 'Quitar movimiento'}
-              </button>
-              <button
-                type="button"
-                className={`admin-action-box${actionMode === 'edit' ? ' active' : ''}`}
-                onClick={handleEditClick}
-              >
-                {actionMode === 'edit' && selectedRowId !== null ? 'Confirmar' : 'Editar movimiento'}
+                Generar salida
               </button>
             </div>
           </div>
@@ -386,27 +360,32 @@ export default function Entradas({ onLogout, onBack }) {
                     </div>
                   ))}
                 </div>
-                {paginatedRows.map((row) => {
-                  const editable = isRowEditable(row.id)
-
-                  return (
-                    <div
-                      key={row.id}
-                      className={`dashboard-grid-row selectable${
-                        selectedRowId === row.id ? ' row-selected' : ''
-                      }${actionMode === 'remove' && selectedRowId === row.id ? ' row-remove' : ''}`}
-                      onClick={() => handleSelectRow(row.id)}
-                    >
-                      <div className="dashboard-cell number">{row.id}</div>
-                      {renderTextCell(row, COMPONENTE_FIELD_INDEX, 'Componente', editable)}
-                      {renderTextCell(row, HORA_FIELD_INDEX, 'hora', editable, maskHora)}
-                      {renderTextCell(row, FECHA_FIELD_INDEX, 'fecha', editable, maskFecha)}
-                      {renderTextCell(row, RESPONSABLE_FIELD_INDEX, 'Responsable', editable)}
-                      {renderTextCell(row, N_P_FIELD_INDEX, 'N/P', editable)}
-                      {renderTextCell(row, N_S_FIELD_INDEX, 'N/S', editable)}
+                {paginatedRows.map((row) => (
+                  <div
+                    key={row.id}
+                    className={`dashboard-grid-row selectable${
+                      selectedRowId === row.id ? ' row-selected' : ''
+                    }`}
+                    onClick={() => handleSelectRow(row.id)}
+                  >
+                    <div className="dashboard-cell number">{row.id}</div>
+                    <div className="dashboard-cell">{getRowField(row, COMPONENTE_FIELD_INDEX)}</div>
+                    <div className={`dashboard-cell estado-col${row.horaIngreso ? ' estado-uso' : ''}`}>
+                      {displayHora(row.horaIngreso)}
                     </div>
-                  )
-                })}
+                    <div className={`dashboard-cell estado-col${row.horaSalida ? ' estado-critico' : ''}`}>
+                      {displayHora(row.horaSalida)}
+                    </div>
+                    <div className={`dashboard-cell estado-col${row.horaRegreso ? ' estado-uso' : ''}`}>
+                      {displayHora(row.horaRegreso)}
+                    </div>
+                    <div className="dashboard-cell">{getRowField(row, HORA_FIELD_INDEX)}</div>
+                    <div className="dashboard-cell">{getRowField(row, FECHA_FIELD_INDEX)}</div>
+                    <div className="dashboard-cell">{getRowField(row, RESPONSABLE_FIELD_INDEX)}</div>
+                    <div className="dashboard-cell">{getRowField(row, N_P_FIELD_INDEX)}</div>
+                    <div className="dashboard-cell">{getRowField(row, N_S_FIELD_INDEX)}</div>
+                  </div>
+                ))}
                 {Array.from({ length: emptySlotCount }, (_, index) => (
                   <div key={`empty-${activePage}-${index}`} className="dashboard-grid-row empty-slot">
                     {GRID_HEADERS.map((label) => (
@@ -450,24 +429,32 @@ export default function Entradas({ onLogout, onBack }) {
                         <strong>{getRowField(selectedRow, COMPONENTE_FIELD_INDEX) || '—'}</strong>
                       </div>
                       <div className="dashboard-panel-item">
+                        <span>Ingreso</span>
+                        <strong className={`dashboard-panel-estado${selectedRow.horaIngreso ? ' estado-uso' : ''}`}>
+                          {selectedRow.horaIngreso ? `Ingresó ${selectedRow.horaIngreso}` : 'Sin ingreso'}
+                        </strong>
+                      </div>
+                      <div className="dashboard-panel-item">
+                        <span>Salida</span>
+                        <strong className={`dashboard-panel-estado${selectedRow.horaSalida ? ' estado-critico' : ''}`}>
+                          {selectedRow.horaSalida ? `Salió ${selectedRow.horaSalida}` : 'En almacén'}
+                        </strong>
+                      </div>
+                      <button
+                        type="button"
+                        className="dashboard-panel-item clickable"
+                        onClick={handleToggleReingreso}
+                      >
+                        <span>Reingreso</span>
+                        <strong className={`dashboard-panel-estado${selectedRow.horaRegreso ? ' estado-uso' : ''}`}>
+                          {selectedRow.horaRegreso ? `Regresó ${selectedRow.horaRegreso}` : 'Sin reingreso'}
+                        </strong>
+                      </button>
+                      <div className="dashboard-panel-item">
                         <span>Movimiento</span>
-                        {isRowEditable(selectedRow.id) ? (
-                          <select
-                            value={selectedRow.movimiento || 'Entrada'}
-                            onChange={(e) => updateRowMovimiento(selectedRow.id, e.target.value)}
-                            aria-label="Movimiento"
-                          >
-                            {MOVIMIENTOS.map((movimiento) => (
-                              <option key={movimiento} value={movimiento}>
-                                {movimiento}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <strong className={`dashboard-panel-estado${getMovimientoClass(selectedRow.movimiento)}`}>
-                            {selectedRow.movimiento || '—'}
-                          </strong>
-                        )}
+                        <strong className={`dashboard-panel-estado${getMovimientoClass(selectedRow.movimiento)}`}>
+                          {selectedRow.movimiento || '—'}
+                        </strong>
                       </div>
                       <div className="dashboard-panel-item">
                         <span>hora</span>
@@ -512,7 +499,7 @@ export default function Entradas({ onLogout, onBack }) {
             <button
               key={page}
               type="button"
-              className={`subpage-box${activePage === page ? ' active' : ''}`}
+              className={`subpage-box${currentPage === page ? ' active' : ''}`}
               onClick={() => setActivePage(page)}
             >
               {page}
