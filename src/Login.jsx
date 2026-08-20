@@ -17,6 +17,8 @@ export default function Login({ onLogin }) {
       onLogin("main1");
     } else if (username === "user" && password === "1234") {
       onLogin("main2");
+    } else if (username === "admin2" && password === "1234") {
+      onLogin("main3");
     } else {
       alert("Credenciales inválidas");
     }

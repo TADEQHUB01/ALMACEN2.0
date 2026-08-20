@@ -2,6 +2,10 @@ import { useState } from 'react'
 import Login from './Login.jsx'
 import Main1 from './main1.jsx'
 import Main2 from './main2.jsx'
+import Main3 from './main3.jsx'
+import Stock from './stock.jsx'
+import Ordenes from './ordenes.jsx'
+import Entradas from './entradas.jsx'
 
 function App() {
   const [page, setPage] = useState(null)
@@ -11,11 +15,49 @@ function App() {
   }
 
   if (page === 'main1') {
-    return <Main1 onLogout={() => setPage(null)} />
+    return <Main1 onLogout={() => setPage(null)} onOpenEntradas={() => setPage('entradas')} />
   }
 
   if (page === 'main2') {
-    return <Main2 onLogout={() => setPage(null)} />
+    return <Main2 onLogout={() => setPage(null)} onOpenEntradas={() => setPage('entradas')} />
+  }
+
+  if (page === 'main3') {
+    return (
+      <Main3
+        onLogout={() => setPage(null)}
+        onOpenStock={() => setPage('stock')}
+        onOpenOrdenes={() => setPage('ordenes')}
+      />
+    )
+  }
+
+  if (page === 'stock') {
+    return (
+      <Stock
+        onLogout={() => setPage(null)}
+        onBack={() => setPage('main3')}
+      />
+    )
+  }
+
+  if (page === 'ordenes') {
+    return (
+      <Ordenes
+        onLogout={() => setPage(null)}
+        onBack={() => setPage('main3')}
+        onOpenStock={() => setPage('stock')}
+      />
+    )
+  }
+
+  if (page === 'entradas') {
+    return (
+      <Entradas
+        onLogout={() => setPage(null)}
+        onBack={() => setPage('main1')}
+      />
+    )
   }
 
   return <Login onLogin={setPage} />
