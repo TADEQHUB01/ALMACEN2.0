@@ -45,8 +45,8 @@ body:has(.main1-page) #root {
   align-self: flex-end;
   display: flex;
   flex-direction: row;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
+  gap: 0.45rem;
+  margin-bottom: 0.65rem;
   margin-right: 0;
 }
 
@@ -59,7 +59,7 @@ body:has(.main1-page) #root {
   flex: 1;
   display: flex;
   align-items: stretch;
-  gap: 0.75rem;
+  gap: 0.85rem;
   min-height: 0;
   min-width: 0;
 }
@@ -77,11 +77,11 @@ body:has(.main1-page) #root {
 }
 
 .main1-page .dashboard-grid-scroll {
-  min-width: 54rem;
+  min-width: 62rem;
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.4rem;
   padding-bottom: 0.25rem;
 }
 
@@ -103,11 +103,21 @@ body:has(.main1-page) #root {
 .main1-page .dashboard-grid-header,
 .main1-page .dashboard-grid-row {
   display: grid;
-  grid-template-columns: minmax(3.25rem, 0.5fr) minmax(7.5rem, 1.2fr) minmax(8.5rem, 1.4fr) repeat(4, minmax(6.25rem, 1fr)) minmax(7.5rem, 1.2fr);
-  gap: 0.4rem;
-  min-width: 54rem;
+  grid-template-columns: minmax(3.1rem, 0.45fr) minmax(7rem, 1.1fr) minmax(7.25rem, 1fr) minmax(6.5rem, 0.95fr) minmax(10rem, 1.7fr) minmax(7.5rem, 1fr) minmax(4.5rem, 0.65fr) minmax(6.5rem, 0.9fr);
+  gap: 0.35rem;
+  min-width: 62rem;
   width: 100%;
   box-sizing: border-box;
+}
+
+.main1-page .dashboard-grid-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #A9A9A9;
+  border-radius: 8px;
+  gap: 0;
+  overflow: hidden;
 }
 
 .main1-page .dashboard-body.panel-minimized .dashboard-grid-scroll,
@@ -117,30 +127,40 @@ body:has(.main1-page) #root {
 }
 
 .main1-page .dashboard-cell {
-  border: 2px solid #C0B07D;
-  border-radius: 8px;
-  min-height: 2.5rem;
-  padding: 0.5rem;
+  border: none;
+  border-radius: 0;
+  min-height: 2.35rem;
+  padding: 0.35rem 0.4rem;
   box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #222120;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   font-weight: 600;
-  background: #fff;
+  background: transparent;
+  overflow: hidden;
 }
 
 .main1-page .dashboard-cell.header {
-  background: #faf8f3;
+  background: #A9A9A9;
+  border: none;
+  border-radius: 0;
   font-weight: 700;
+  font-size: 0.95rem;
+  line-height: 1.2;
+  text-align: center;
+  padding: 0.65rem 0.35rem;
+  color: #222120;
 }
 
 .main1-page .dashboard-cell.number {
-  background: #f5f3ee;
+  background: transparent;
 }
 
 .main1-page .dashboard-cell.estado-col {
+  border: 2px solid #C0B07D;
+  border-radius: 8px;
   background: #faf8f3;
 }
 
@@ -151,6 +171,11 @@ body:has(.main1-page) #root {
 .main1-page .dashboard-cell.estado-col.estado-uso {
   border-color: #2C833C;
   background: rgb(44 131 60 / 10%);
+}
+
+.main1-page .dashboard-cell.estado-col.estado-critico {
+  border-color: #E02B2B;
+  background: rgba(81, 65, 65, 0.1);
 }
 
 .main1-page .dashboard-grid-row.row-selected .dashboard-cell.estado-col.estado-inspeccion,
@@ -164,8 +189,14 @@ body:has(.main1-page) #root {
   background: rgb(44 131 60 / 10%);
 }
 
+.main1-page .dashboard-grid-row.row-selected .dashboard-cell.estado-col.estado-critico,
+.main1-page .dashboard-grid-row.row-remove .dashboard-cell.estado-col.estado-critico {
+  border-color: #E02B2B;
+  background: rgb(224 43 43 / 10%);
+}
+
 .main1-page .dashboard-cell.imagen-col {
-  background: #f8f9fa;
+  background: transparent;
   padding: 0.25rem;
 }
 
@@ -216,18 +247,51 @@ body:has(.main1-page) #root {
   cursor: pointer;
 }
 
+.main1-page .stock-control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.main1-page .stock-btn {
+  width: 1.45rem;
+  height: 1.45rem;
+  padding: 0;
+  border: 2px solid #C0B07D;
+  border-radius: 6px;
+  background: #fff;
+  color: #222120;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.main1-page .stock-control input {
+  width: 2.4rem;
+  min-width: 0;
+  flex: 1;
+}
+
 .main1-page .dashboard-grid-row.selectable {
   cursor: pointer;
 }
 
-.main1-page .dashboard-grid-row.row-selected .dashboard-cell {
-  background: #fdecef;
-  border-color: #671223;
+.main1-page .dashboard-grid-row.selectable:hover .dashboard-cell:not(.estado-col) {
+  background: #faf8f3;
 }
 
-.main1-page .dashboard-grid-row.row-remove .dashboard-cell {
+.main1-page .dashboard-grid-row.row-selected .dashboard-cell:not(.estado-col),
+.main1-page .dashboard-grid-row.row-selected:hover .dashboard-cell:not(.estado-col) {
+  background: #E8E8E8;
+}
+
+.main1-page .dashboard-grid-row.row-remove .dashboard-cell:not(.estado-col) {
   background: #f8d7da;
-  border-color: #671223;
 }
 
 .main1-page .dashboard-grid-row.empty-slot {
@@ -235,14 +299,15 @@ body:has(.main1-page) #root {
 }
 
 .main1-page .dashboard-cell.empty {
-  background: #fcfcfb;
-  border-style: dashed;
+  background: transparent;
+  border: none;
   opacity: 0.4;
 }
 
 .main1-page .dashboard-panel {
-  flex: 1 1 16rem;
-  min-width: 16rem;
+  flex: 0 1 20rem;
+  min-width: 17rem;
+  max-width: 24rem;
   min-height: 0;
   background: rgba(255, 255, 255, 0.11);
   border-radius: 16px;
@@ -251,10 +316,10 @@ body:has(.main1-page) #root {
   -webkit-backdrop-filter: blur(5.1px);
   border: 1px solid rgba(255, 255, 255, 1);
   box-sizing: border-box;
-  padding: 1rem;
+  padding: 0.85rem;
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 0.7rem;
   overflow: auto;
 }
 
@@ -267,8 +332,20 @@ body:has(.main1-page) #root {
   align-items: center;
 }
 
+.main1-page .dashboard-panel-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.main1-page .dashboard-panel.minimized .dashboard-panel-toolbar {
+  justify-content: center;
+}
+
+.main1-page .dashboard-panel-save,
 .main1-page .dashboard-panel-toggle {
-  align-self: flex-end;
   padding: 0.35rem 0.7rem;
   border: 2px solid #C0B07D;
   border-radius: 8px;
@@ -280,8 +357,12 @@ body:has(.main1-page) #root {
   white-space: nowrap;
 }
 
+.main1-page .dashboard-panel-toggle {
+  margin-left: auto;
+}
+
 .main1-page .dashboard-panel.minimized .dashboard-panel-toggle {
-  align-self: center;
+  margin-left: 0;
   writing-mode: vertical-rl;
   transform: rotate(180deg);
   padding: 0.7rem 0.35rem;
@@ -320,7 +401,7 @@ body:has(.main1-page) #root {
 .main1-page .dashboard-panel-item span {
   font-size: 0.75rem;
   font-weight: 600;
-  color: #671223;
+  color: #000000;
 }
 
 .main1-page .dashboard-panel-item strong {
@@ -337,7 +418,7 @@ body:has(.main1-page) #root {
 .main1-page .dashboard-panel-description span {
   font-size: 0.75rem;
   font-weight: 600;
-  color: #671223;
+  color: #000000;
 }
 
 .main1-page .dashboard-panel-description textarea {
@@ -362,6 +443,10 @@ body:has(.main1-page) #root {
 
 .main1-page .dashboard-panel-estado.estado-uso {
   color: #2C833C;
+}
+
+.main1-page .dashboard-panel-estado.estado-critico {
+  color: #E02B2B;
 }
 
 .main1-page .dashboard-panel-image {
@@ -411,11 +496,11 @@ body:has(.main1-page) #root {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.6rem 1rem;
+  padding: 0.5rem 0.9rem;
   border: 2px solid #C0B07D;
   border-radius: 8px;
   background: #fff;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   font-weight: 600;
   color: #222120;
   cursor: pointer;
