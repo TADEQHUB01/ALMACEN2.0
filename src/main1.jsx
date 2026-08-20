@@ -14,7 +14,7 @@ const RESPONSABLE_FIELD_INDEX = 2
 const STOCK_FIELD_INDEX = 3
 const NS_FIELD_INDEX = 4
 const ROWS_PER_PAGE = 16
-const ESTADOS = ['Cuarentena', 'Inspección', 'Uso', 'Crítico']
+const ESTADOS = ['Cuarentena', 'Inspección', 'Uso', 'Crítico'] // estados de la pieza
 const IMAGE_ACCEPT = 'image/png,image/jpeg,.png,.jpg,.jpeg'
 const STORAGE_KEY = 'almacen2-piezas'
 
@@ -53,7 +53,8 @@ const parseStock = (value) => {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
-const getEstadoClass = (estado) => {
+const getEstadoClass = (estado) => { // colores CSS de cada estado
+  if (estado === 'Cuarentena') return ' estado-cuarentena'
   if (estado === 'Inspección') return ' estado-inspeccion'
   if (estado === 'Uso') return ' estado-uso'
   if (estado === 'Crítico') return ' estado-critico'
@@ -413,6 +414,7 @@ export default function Main1({ onLogout, canEdit = true }) {
                         getRowField(row, COMPONENTE_FIELD_INDEX)
                       )}
                     </div>
+                    {/* Columna Estado */}
                     <div className={`dashboard-cell estado-col${getEstadoClass(row.estado)}`}>
                       {editable ? (
                         <select
@@ -509,18 +511,7 @@ export default function Main1({ onLogout, canEdit = true }) {
               ))}
             </div>
           </div>
-          {/*
-            Panel derecho de detalle de pieza.
-            Muestra estado, campos, descripción e imagen de la fila seleccionada.
-            Funciones:
-            - handleSelectRow: elige la pieza al pulsar una fila
-            - updateRowDescripcion: guarda el texto del cuadro Descripción
-            - handleImageUpload: sube PNG/JPG al panel y a la columna imagen
-            - inspectAndSanitizeImage: validación del archivo en src/inspectImage.js
-            - selectedRow / selectedRowId: datos que pinta este panel
-            - handleSavePanel: guarda las piezas desde el botón Guardar
-            - panelMinimized / setPanelMinimized: minimizar o volver a abrir el panel
-          */}
+          {/* Aside: panel derecho de la pieza */}
           <aside className={`dashboard-panel${panelMinimized ? ' minimized' : ''}`}>
             <div className="dashboard-panel-toolbar">
               {!panelMinimized && (
@@ -532,6 +523,7 @@ export default function Main1({ onLogout, canEdit = true }) {
                   {saveLabel}
                 </button>
               )}
+              {/* Minimizar / mostrar panel */}
               <button
                 type="button"
                 className="dashboard-panel-toggle"
