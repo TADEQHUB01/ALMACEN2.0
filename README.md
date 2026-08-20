@@ -26,7 +26,7 @@ npm run dev
 
 Abre **http://localhost:5173/**
 
-Para parar el servidor: `Ctrl + C` en la terminal.
+***Para parar el servidor: `Ctrl + C` en la terminal.
 
 ### Otros comandos npm
 
@@ -43,7 +43,7 @@ npm run lint     # revisa el código con ESLint
 | `admin1` | `1234`     | Panel admin    |
 | `user`   | `1234`     | Panel usuario  |
 
-El login está en el cliente (`src/Login.jsx`). No hay autenticación de servidor.
+**El login está en el cliente (`src/Login.jsx`). No hay autenticación de servidor.
 
 ## Dependencias
 
