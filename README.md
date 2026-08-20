@@ -80,6 +80,5 @@ ALMACEN2.0/
 ## Notas
 
 - Las piezas del admin se guardan en memoria del navegador. Se pierden al recargar.
-- El botón **Editar pieza** aún no hace nada.
+- **Editar pieza** habilita la fila seleccionada (pasa el estado a Disponible).
 - El panel usuario (`main2`) es un placeholder.
-- Este repo es solo frontend. El backend Flask (API `/api/piezas`, SQLite) está en la carpeta hermana `Almacen2`.

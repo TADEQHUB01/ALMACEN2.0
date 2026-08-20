@@ -125,43 +125,6 @@ body:has(.main1-page) #root {
   border-color: #671223;
 }
 
-.main1-page .dashboard-grid-row.draft .dashboard-cell {
-  background: #fffdf8;
-}
-
-.main1-page .dashboard-cell input,
-.main1-page .dashboard-cell select {
-  width: 100%;
-  border: none;
-  outline: none;
-  background: transparent;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: #222120;
-  text-align: center;
-}
-
-.main1-page .dashboard-columns {
-  flex: 1;
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 0.5rem;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.main1-page .dashboard-col {
-  border: 2px solid #C0B07D;
-  border-radius: 8px;
-  min-height: 120px;
-  padding: 1rem;
-  box-sizing: border-box;
-  text-align: center;
-  color: #222120;
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-
 .main1-page .admin-action-box {
   display: inline-flex;
   align-items: center;

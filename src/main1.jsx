@@ -162,8 +162,6 @@ export default function Main1({ onLogout }) {
                 </button>
               )}
             </div>
-            <button type="button" className="admin-action-box">Añadir</button>
-            <button type="button" className="admin-action-box">Quitar pieza</button>
             <button
               type="button"
               className={`admin-action-box${isEnabling ? ' active' : ''}`}
