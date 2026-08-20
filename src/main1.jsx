@@ -6,7 +6,19 @@ import './main1.css'
 
 const GRID_HEADERS = ['id', 'Estado', 'Horas totales', '4', '5', '6', '7', 'imagen']
 const FIELD_COUNT = 6
+const IMAGE_FIELD_INDEX = 5
 const ROWS_PER_PAGE = 16
+const ESTADOS = ['Cuarentena', 'Inspección', 'Uso']
+const IMAGE_ACCEPT = 'image/png,image/jpeg,.png,.jpg,.jpeg'
+
+const isAllowedImageFile = (file) => {
+  if (!file) return false
+  if (file.type === 'image/png' || file.type === 'image/jpeg') return true
+  const name = file.name.toLowerCase()
+  return name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg')
+}
+
+const isImageData = (value) => typeof value === 'string' && value.startsWith('data:image/')
 
 const INITIAL_ROWS = [
   { id: 1, estado: 'Cuarentena', fields: ['10', '', '', '', '', ''] },
@@ -21,7 +33,11 @@ const rowMatchesFilter = (row, filter) => {
   const searchable = [
     String(row.id),
     row.estado ?? '',
-    ...Array.from({ length: FIELD_COUNT }, (_, index) => getRowField(row, index)),
+    ...Array.from({ length: FIELD_COUNT }, (_, index) => {
+      const value = getRowField(row, index)
+      if (index === IMAGE_FIELD_INDEX && isImageData(value)) return ''
+      return value
+    }),
   ]
     .join(' ')
     .toLowerCase()
@@ -34,11 +50,12 @@ export default function Main1({ onLogout }) {
   const [activePage, setActivePage] = useState(1)
   const [filterOpen, setFilterOpen] = useState(false)
   const [filterText, setFilterText] = useState('')
-  const [isEnabling, setIsEnabling] = useState(false)
-  const [selectedEnableRowId, setSelectedEnableRowId] = useState(null)
+  const [actionMode, setActionMode] = useState(null)
+  const [selectedRowId, setSelectedRowId] = useState(null)
   const [rows, setRows] = useState(INITIAL_ROWS)
   const menuRef = useRef(null)
   const filterRef = useRef(null)
+  const skipFilterPageResetRef = useRef(false)
 
   const normalizedFilter = filterText.trim().toLowerCase()
   const visibleRows = rows.filter((row) => rowMatchesFilter(row, normalizedFilter))
@@ -47,32 +64,96 @@ export default function Main1({ onLogout }) {
     (activePage - 1) * ROWS_PER_PAGE,
     activePage * ROWS_PER_PAGE
   )
+  const emptySlotCount = Math.max(0, ROWS_PER_PAGE - paginatedRows.length)
+  const selectedRow = rows.find((row) => row.id === selectedRowId) ?? null
 
-  const handleEnableClick = () => {
-    if (isEnabling) {
-      if (selectedEnableRowId === null) {
-        setIsEnabling(false)
-        return
+  const isRowEditable = (rowId) =>
+    (actionMode === 'add' || actionMode === 'edit') && selectedRowId === rowId
+
+  const updateRowEstado = (rowId, estado) => {
+    setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, estado } : row)))
+  }
+
+  const updateRowField = (rowId, index, value) => {
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.id !== rowId) return row
+        const fields = [...(row.fields ?? [])]
+        fields[index] = value
+        return { ...row, fields }
+      })
+    )
+  }
+
+  const handleImageUpload = (rowId, file) => {
+    if (!isAllowedImageFile(file)) return
+
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        updateRowField(rowId, IMAGE_FIELD_INDEX, reader.result)
       }
+    }
+    reader.readAsDataURL(file)
+  }
 
-      setRows((prev) =>
-        prev.map((row) =>
-          row.id === selectedEnableRowId ? { ...row, estado: 'Disponible' } : row
-        )
-      )
-
-      setIsEnabling(false)
-      setSelectedEnableRowId(null)
+  const handleEditClick = () => {
+    if (actionMode === 'edit') {
+      setActionMode(null)
+      setSelectedRowId(null)
       return
     }
 
-    setIsEnabling(true)
-    setSelectedEnableRowId(null)
+    setActionMode('edit')
+    setSelectedRowId(null)
+  }
+
+  const handleRemoveClick = () => {
+    if (actionMode === 'remove') {
+      if (selectedRowId === null) {
+        setActionMode(null)
+        return
+      }
+
+      setRows((prev) => prev.filter((row) => row.id !== selectedRowId))
+      setActionMode(null)
+      setSelectedRowId(null)
+      return
+    }
+
+    setActionMode('remove')
+    setSelectedRowId(null)
   }
 
   const handleSelectRow = (rowId) => {
-    if (!isEnabling) return
-    setSelectedEnableRowId(rowId)
+    if (actionMode === 'add') return
+    setSelectedRowId(rowId)
+  }
+
+  const handleAddPiece = () => {
+    if (actionMode === 'add') {
+      setActionMode(null)
+      setSelectedRowId(null)
+      return
+    }
+
+    const nextId = rows.reduce((max, row) => Math.max(max, row.id), 0) + 1
+    const nextRows = [
+      ...rows,
+      {
+        id: nextId,
+        estado: 'Cuarentena',
+        fields: Array.from({ length: FIELD_COUNT }, () => ''),
+      },
+    ]
+    const targetPage = Math.max(1, Math.ceil(nextRows.length / ROWS_PER_PAGE))
+
+    skipFilterPageResetRef.current = true
+    setFilterText('')
+    setRows(nextRows)
+    setActivePage(targetPage)
+    setActionMode('add')
+    setSelectedRowId(nextId)
   }
 
   useEffect(() => {
@@ -82,6 +163,11 @@ export default function Main1({ onLogout }) {
   }, [activePage, totalPages])
 
   useEffect(() => {
+    if (skipFilterPageResetRef.current) {
+      skipFilterPageResetRef.current = false
+      return
+    }
+
     setActivePage(1)
   }, [normalizedFilter])
 
@@ -164,12 +250,27 @@ export default function Main1({ onLogout }) {
             </div>
             <button
               type="button"
-              className={`admin-action-box${isEnabling ? ' active' : ''}`}
-              onClick={handleEnableClick}
+              className={`admin-action-box${actionMode === 'add' ? ' active' : ''}`}
+              onClick={handleAddPiece}
             >
-              {isEnabling && selectedEnableRowId !== null ? 'Confirmar' : 'Editar pieza'}
+              {actionMode === 'add' ? 'Confirmar' : 'Añadir pieza'}
+            </button>
+            <button
+              type="button"
+              className={`admin-action-box${actionMode === 'remove' ? ' active' : ''}`}
+              onClick={handleRemoveClick}
+            >
+              {actionMode === 'remove' && selectedRowId !== null ? 'Confirmar' : 'Quitar pieza'}
+            </button>
+            <button
+              type="button"
+              className={`admin-action-box${actionMode === 'edit' ? ' active' : ''}`}
+              onClick={handleEditClick}
+            >
+              {actionMode === 'edit' && selectedRowId !== null ? 'Confirmar' : 'Editar pieza'}
             </button>
           </div>
+          <div className="dashboard-body">
           <div className="dashboard-grid">
             <div className="dashboard-grid-scroll">
               <div className="dashboard-grid-header">
@@ -179,25 +280,165 @@ export default function Main1({ onLogout }) {
                   </div>
                 ))}
               </div>
-              {paginatedRows.map((row) => (
+              {paginatedRows.map((row) => {
+                const editable = isRowEditable(row.id)
+
+                return (
                   <div
                     key={row.id}
-                    className={`dashboard-grid-row${isEnabling ? ' removable' : ''}${
-                      selectedEnableRowId === row.id ? ' row-selected' : ''
-                    }`}
+                    className={`dashboard-grid-row selectable${
+                      selectedRowId === row.id ? ' row-selected' : ''
+                    }${actionMode === 'remove' && selectedRowId === row.id ? ' row-remove' : ''}`}
                     onClick={() => handleSelectRow(row.id)}
                   >
                     <div className="dashboard-cell number">{row.id}</div>
-                    <div className="dashboard-cell estado-col">{row.estado ?? ''}</div>
-                    <div className="dashboard-cell">{getRowField(row, 0)}</div>
-                    <div className="dashboard-cell">{getRowField(row, 1)}</div>
-                    <div className="dashboard-cell">{getRowField(row, 2)}</div>
-                    <div className="dashboard-cell">{getRowField(row, 3)}</div>
-                    <div className="dashboard-cell">{getRowField(row, 4)}</div>
-                    <div className="dashboard-cell imagen-col">{getRowField(row, 5)}</div>
+                    <div
+                      className={`dashboard-cell estado-col${
+                        row.estado === 'Inspección' ? ' estado-inspeccion' : ''
+                      }${row.estado === 'Uso' ? ' estado-uso' : ''}`}
+                    >
+                      {editable ? (
+                        <select
+                          value={row.estado || 'Cuarentena'}
+                          onChange={(e) => updateRowEstado(row.id, e.target.value)}
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label="Estado"
+                        >
+                          {ESTADOS.map((estado) => (
+                            <option key={estado} value={estado}>
+                              {estado}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        row.estado ?? ''
+                      )}
+                    </div>
+                    {Array.from({ length: FIELD_COUNT }, (_, index) => {
+                      const value = getRowField(row, index)
+                      const isImage = index === IMAGE_FIELD_INDEX
+
+                      return (
+                      <div
+                        key={`${row.id}-${index}`}
+                        className={`dashboard-cell${isImage ? ' imagen-col' : ''}`}
+                      >
+                        {isImage ? (
+                          editable ? (
+                            <label
+                              className="cell-image-upload"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {isImageData(value) ? (
+                                <img src={value} alt="" />
+                              ) : (
+                                <span>PNG/JPG</span>
+                              )}
+                              <input
+                                type="file"
+                                accept={IMAGE_ACCEPT}
+                                onChange={(e) => {
+                                  handleImageUpload(row.id, e.target.files?.[0])
+                                  e.target.value = ''
+                                }}
+                              />
+                            </label>
+                          ) : isImageData(value) ? (
+                            <img src={value} alt="" className="cell-image-thumb" />
+                          ) : null
+                        ) : editable ? (
+                          <input
+                            type="text"
+                            value={value}
+                            onChange={(e) => updateRowField(row.id, index, e.target.value)}
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label={GRID_HEADERS[index + 2]}
+                          />
+                        ) : (
+                          value
+                        )}
+                      </div>
+                      )
+                    })}
                   </div>
+                )
+              })}
+              {Array.from({ length: emptySlotCount }, (_, index) => (
+                <div key={`empty-${activePage}-${index}`} className="dashboard-grid-row empty-slot">
+                  {GRID_HEADERS.map((label) => (
+                    <div
+                      key={label}
+                      className={`dashboard-cell empty${label === 'imagen' ? ' imagen-col' : ''}${
+                        label === 'id' ? ' number' : ''
+                      }${label === 'Estado' ? ' estado-col' : ''}`}
+                    />
+                  ))}
+                </div>
               ))}
             </div>
+          </div>
+          <aside className="dashboard-panel">
+            {selectedRow ? (
+              <>
+                <h2 className="dashboard-panel-title">Pieza {selectedRow.id}</h2>
+                <div className="dashboard-panel-fields">
+                  <div className="dashboard-panel-item">
+                    <span>Estado</span>
+                    <strong
+                      className={`dashboard-panel-estado${
+                        selectedRow.estado === 'Inspección' ? ' estado-inspeccion' : ''
+                      }${selectedRow.estado === 'Uso' ? ' estado-uso' : ''}`}
+                    >
+                      {selectedRow.estado || '—'}
+                    </strong>
+                  </div>
+                  <div className="dashboard-panel-item">
+                    <span>Horas totales</span>
+                    <strong>{getRowField(selectedRow, 0) || '—'}</strong>
+                  </div>
+                  <div className="dashboard-panel-item">
+                    <span>4</span>
+                    <strong>{getRowField(selectedRow, 1) || '—'}</strong>
+                  </div>
+                  <div className="dashboard-panel-item">
+                    <span>5</span>
+                    <strong>{getRowField(selectedRow, 2) || '—'}</strong>
+                  </div>
+                  <div className="dashboard-panel-item">
+                    <span>6</span>
+                    <strong>{getRowField(selectedRow, 3) || '—'}</strong>
+                  </div>
+                  <div className="dashboard-panel-item">
+                    <span>7</span>
+                    <strong>{getRowField(selectedRow, 4) || '—'}</strong>
+                  </div>
+                </div>
+                <div className="dashboard-panel-image">
+                  <span>Imagen</span>
+                  <label className="dashboard-panel-image-box">
+                    {isImageData(getRowField(selectedRow, IMAGE_FIELD_INDEX)) ? (
+                      <img
+                        src={getRowField(selectedRow, IMAGE_FIELD_INDEX)}
+                        alt={`Pieza ${selectedRow.id}`}
+                      />
+                    ) : (
+                      'Subir PNG o JPG'
+                    )}
+                    <input
+                      type="file"
+                      accept={IMAGE_ACCEPT}
+                      onChange={(e) => {
+                        handleImageUpload(selectedRow.id, e.target.files?.[0])
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
+                </div>
+              </>
+            ) : (
+              <p className="dashboard-panel-empty">Selecciona una pieza</p>
+            )}
+          </aside>
           </div>
         </div>
         <nav className="subpage-nav" aria-label="Subpáginas">
