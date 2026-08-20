@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import gobiernoLogo from './assets/GOBIERNO.jpg'
 import loginIcon from './assets/login.svg'
 import lupaIcon from './assets/Lupasvg.svg'
+import { inspectAndSanitizeImage } from './inspectImage.js'
 import './main1.css'
 
 const GRID_HEADERS = ['id', 'Estado', 'Horas totales', '4', '5', '6', '7', 'imagen']
@@ -12,13 +13,16 @@ const ESTADOS = ['Cuarentena', 'Inspección', 'Uso']
 const IMAGE_ACCEPT = 'image/png,image/jpeg,.png,.jpg,.jpeg'
 
 const isAllowedImageFile = (file) => {
-  if (!file) return false
-  if (file.type === 'image/png' || file.type === 'image/jpeg') return true
+  if (!(file instanceof File)) return false
   const name = file.name.toLowerCase()
-  return name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg')
+  const validName = name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg')
+  const validType = !file.type || file.type === 'image/png' || file.type === 'image/jpeg'
+  return validName && validType
 }
 
-const isImageData = (value) => typeof value === 'string' && value.startsWith('data:image/')
+const isImageData = (value) =>
+  typeof value === 'string' &&
+  (value.startsWith('data:image/png;base64,') || value.startsWith('data:image/jpeg;base64,'))
 
 const INITIAL_ROWS = [
   { id: 1, estado: 'Cuarentena', fields: ['10', '', '', '', '', ''] },
@@ -53,6 +57,7 @@ export default function Main1({ onLogout }) {
   const [actionMode, setActionMode] = useState(null)
   const [selectedRowId, setSelectedRowId] = useState(null)
   const [rows, setRows] = useState(INITIAL_ROWS)
+  const [imageError, setImageError] = useState('')
   const menuRef = useRef(null)
   const filterRef = useRef(null)
   const skipFilterPageResetRef = useRef(false)
@@ -85,16 +90,22 @@ export default function Main1({ onLogout }) {
     )
   }
 
-  const handleImageUpload = (rowId, file) => {
-    if (!isAllowedImageFile(file)) return
+  const handleImageUpload = async (rowId, file) => {
+    if (!file) return
 
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        updateRowField(rowId, IMAGE_FIELD_INDEX, reader.result)
-      }
+    setImageError('')
+
+    if (!isAllowedImageFile(file)) {
+      setImageError('Solo se permiten archivos PNG o JPG')
+      return
     }
-    reader.readAsDataURL(file)
+
+    try {
+      const safeImage = await inspectAndSanitizeImage(file)
+      updateRowField(rowId, IMAGE_FIELD_INDEX, safeImage)
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : 'No se pudo inspeccionar la imagen')
+    }
   }
 
   const handleEditClick = () => {
