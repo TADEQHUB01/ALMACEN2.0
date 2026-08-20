@@ -25,8 +25,8 @@ const isImageData = (value) =>
   (value.startsWith('data:image/png;base64,') || value.startsWith('data:image/jpeg;base64,'))
 
 const INITIAL_ROWS = [
-  { id: 1, estado: 'Cuarentena', fields: ['10', '', '', '', '', ''] },
-  { id: 2, estado: 'Inspección', fields: ['25', '', '', '', '', ''] },
+  { id: 1, estado: 'Cuarentena', descripcion: '', fields: ['10', '', '', '', '', ''] },
+  { id: 2, estado: 'Inspección', descripcion: '', fields: ['25', '', '', '', '', ''] },
 ]
 
 const getRowField = (row, index) => row.fields?.[index] ?? ''
@@ -37,6 +37,7 @@ const rowMatchesFilter = (row, filter) => {
   const searchable = [
     String(row.id),
     row.estado ?? '',
+    row.descripcion ?? '',
     ...Array.from({ length: FIELD_COUNT }, (_, index) => {
       const value = getRowField(row, index)
       if (index === IMAGE_FIELD_INDEX && isImageData(value)) return ''
@@ -58,6 +59,7 @@ export default function Main1({ onLogout }) {
   const [selectedRowId, setSelectedRowId] = useState(null)
   const [rows, setRows] = useState(INITIAL_ROWS)
   const [imageError, setImageError] = useState('')
+  const [panelMinimized, setPanelMinimized] = useState(false)
   const menuRef = useRef(null)
   const filterRef = useRef(null)
   const skipFilterPageResetRef = useRef(false)
@@ -77,6 +79,10 @@ export default function Main1({ onLogout }) {
 
   const updateRowEstado = (rowId, estado) => {
     setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, estado } : row)))
+  }
+
+  const updateRowDescripcion = (rowId, descripcion) => {
+    setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, descripcion } : row)))
   }
 
   const updateRowField = (rowId, index, value) => {
@@ -138,7 +144,9 @@ export default function Main1({ onLogout }) {
 
   const handleSelectRow = (rowId) => {
     if (actionMode === 'add') return
+    setImageError('')
     setSelectedRowId(rowId)
+    setPanelMinimized(false)
   }
 
   const handleAddPiece = () => {
@@ -154,6 +162,7 @@ export default function Main1({ onLogout }) {
       {
         id: nextId,
         estado: 'Cuarentena',
+        descripcion: '',
         fields: Array.from({ length: FIELD_COUNT }, () => ''),
       },
     ]
@@ -281,7 +290,7 @@ export default function Main1({ onLogout }) {
               {actionMode === 'edit' && selectedRowId !== null ? 'Confirmar' : 'Editar pieza'}
             </button>
           </div>
-          <div className="dashboard-body">
+          <div className={`dashboard-body${panelMinimized ? ' panel-minimized' : ''}`}>
           <div className="dashboard-grid">
             <div className="dashboard-grid-scroll">
               <div className="dashboard-grid-header">
@@ -388,8 +397,29 @@ export default function Main1({ onLogout }) {
               ))}
             </div>
           </div>
-          <aside className="dashboard-panel">
-            {selectedRow ? (
+          {/*
+            Panel derecho de detalle de pieza.
+            Muestra estado, campos, descripción e imagen de la fila seleccionada.
+            Funciones:
+            - handleSelectRow: elige la pieza al pulsar una fila
+            - updateRowDescripcion: guarda el texto del cuadro Descripción
+            - handleImageUpload: sube PNG/JPG al panel y a la columna imagen
+            - inspectAndSanitizeImage: validación del archivo en src/inspectImage.js
+            - selectedRow / selectedRowId: datos que pinta este panel
+            - panelMinimized / setPanelMinimized: minimizar o volver a abrir el panel
+          */}
+          <aside className={`dashboard-panel${panelMinimized ? ' minimized' : ''}`}>
+            <button
+              type="button"
+              className="dashboard-panel-toggle"
+              onClick={() => setPanelMinimized((open) => !open)}
+              aria-expanded={!panelMinimized}
+              aria-label={panelMinimized ? 'Mostrar panel' : 'Minimizar panel'}
+            >
+              {panelMinimized ? 'Panel' : 'Minimizar'}
+            </button>
+            {!panelMinimized && (
+              selectedRow ? (
               <>
                 <h2 className="dashboard-panel-title">Pieza {selectedRow.id}</h2>
                 <div className="dashboard-panel-fields">
@@ -424,6 +454,16 @@ export default function Main1({ onLogout }) {
                     <strong>{getRowField(selectedRow, 4) || '—'}</strong>
                   </div>
                 </div>
+                <div className="dashboard-panel-description">
+                  <span>Descripción</span>
+                  <textarea
+                    value={selectedRow.descripcion ?? ''}
+                    onChange={(e) => updateRowDescripcion(selectedRow.id, e.target.value)}
+                    placeholder="Escribe una descripción de la pieza"
+                    rows={4}
+                    aria-label="Descripción de la pieza"
+                  />
+                </div>
                 <div className="dashboard-panel-image">
                   <span>Imagen</span>
                   <label className="dashboard-panel-image-box">
@@ -444,10 +484,12 @@ export default function Main1({ onLogout }) {
                       }}
                     />
                   </label>
+                  {imageError ? <p className="dashboard-panel-image-error">{imageError}</p> : null}
                 </div>
               </>
-            ) : (
+              ) : (
               <p className="dashboard-panel-empty">Selecciona una pieza</p>
+              )
             )}
           </aside>
           </div>
