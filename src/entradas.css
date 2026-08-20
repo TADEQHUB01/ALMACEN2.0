@@ -1,0 +1,35 @@
+.entradas-page .dashboard-grid-scroll,
+.entradas-page .dashboard-grid-header,
+.entradas-page .dashboard-grid-row {
+  min-width: 64rem;
+}
+
+.entradas-page .dashboard-grid-header,
+.entradas-page .dashboard-grid-row {
+  grid-template-columns:
+    minmax(3.1rem, 0.45fr)
+    minmax(8rem, 1.3fr)
+    minmax(5.5rem, 0.75fr)
+    minmax(6rem, 0.85fr)
+    minmax(8rem, 1.2fr)
+    minmax(5.5rem, 0.8fr)
+    minmax(5.5rem, 0.8fr);
+}
+
+.entradas-page .dashboard-panel-item select {
+  width: 100%;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  color: #222120;
+  outline: none;
+}
+
+.entradas-page .dashboard-panel-estado.estado-uso {
+  color: #2C833C;
+}
+
+.entradas-page .dashboard-panel-estado.estado-critico {
+  color: #E02B2B;
+}
