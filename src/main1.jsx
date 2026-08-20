@@ -3,6 +3,13 @@ import gobiernoLogo from './assets/GOBIERNO.jpg'
 import loginIcon from './assets/login.svg'
 import lupaIcon from './assets/Lupasvg.svg'
 import { inspectAndSanitizeImage } from './inspectImage.js'
+import {
+  ensureInternetDate,
+  formatFechaHoy,
+  formatMexicoStamp,
+  useInternetMexicoTime,
+} from './internetTime.js'
+import { responsableOptions } from './responsables.js'
 import './main1.css'
 
 const GRID_HEADERS = ['ID', 'Componente', 'Estado', 'Horas totales', 'Responsable de Mantenimiento', 'Stock', 'N/P', 'N/S', 'Imagen']
@@ -41,16 +48,7 @@ const INITIAL_ROWS = [
 const padFields = (fields) =>
   Array.from({ length: FIELD_COUNT }, (_, index) => fields?.[index] ?? '')
 
-const formatReporteFecha = (value) => {
-  const date = value instanceof Date ? value : new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  const day = String(date.getDate()).padStart(2, '0')
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const year = String(date.getFullYear()).slice(-2)
-  const hours = String(date.getHours()).padStart(2, '0')
-  const minutes = String(date.getMinutes()).padStart(2, '0')
-  return `${day}/${month}/${year} ${hours}:${minutes}`
-}
+const formatReporteFecha = (value) => formatMexicoStamp(value)
 
 const displayValue = (value) => {
   const text = String(value ?? '').trim()
@@ -98,6 +96,19 @@ const isStockLow = (row) => {
   return parseStock(getRowField(row, STOCK_FIELD_INDEX)) <= minStock
 }
 
+const isStockNear = (row) => {
+  const minStock = Number(row.minStock) || 0
+  if (minStock <= 0 || isStockLow(row)) return false
+  const stock = parseStock(getRowField(row, STOCK_FIELD_INDEX))
+  return stock <= Math.ceil(minStock * 1.1)
+}
+
+const getStockAlertClass = (row) => {
+  if (isStockLow(row)) return ' stock-low'
+  if (isStockNear(row)) return ' stock-near'
+  return ''
+}
+
 const parseCosto = (value) => {
   const raw = String(value ?? '').trim().replace(/[$\s]/g, '')
   if (!raw) return 0
@@ -113,12 +124,6 @@ const parseCosto = (value) => {
 const formatCostoAmount = (value) => {
   if (value === '' || value == null) return ''
   return `$${parseCosto(value).toFixed(2)}`
-}
-
-const formatFechaHoy = (date = new Date()) => {
-  const day = String(date.getDate()).padStart(2, '0')
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  return `${day}/${month}/${date.getFullYear()}`
 }
 
 const maskCostoInput = (raw) => {
@@ -184,6 +189,7 @@ export default function Main1({
   const menuRef = useRef(null)
   const filterRef = useRef(null)
   const skipFilterPageResetRef = useRef(false)
+  const mexicoNow = useInternetMexicoTime()
   const rowsRef = useRef(rows)
   rowsRef.current = rows
 
@@ -226,8 +232,10 @@ export default function Main1({
     setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, descripcion } : row)))
   }
 
-  const addReporte = (rowId, texto) => {
+  const addReporte = async (rowId, texto) => {
     const trimmed = texto.trim()
+    const now = await ensureInternetDate()
+    if (!now) return
 
     setRows((prev) =>
       prev.map((row) => {
@@ -237,8 +245,8 @@ export default function Main1({
           ...row,
           reportes: [
             {
-              id: Date.now(),
-              fecha: new Date().toISOString(),
+              id: now.getTime(),
+              fecha: now.toISOString(),
               texto: trimmed,
               ...buildReporteSnapshot(row),
             },
@@ -578,8 +586,8 @@ export default function Main1({
           <div className="dashboard-toolbar">
             <div className="dashboard-toolbar-left">
               <div className="fecha-hoy-box">
-                <span>Hoy</span>
-                <strong>{formatFechaHoy()}</strong>
+                <span>Hoy México</span>
+                <strong>{formatFechaHoy(mexicoNow)}</strong>
               </div>
               {inventoryValue ? (
                 <div className="inventario-total-box">
@@ -731,23 +739,31 @@ export default function Main1({
                         )}
                       </div>
                     ) : (
-                      <div className="dashboard-cell">
+                      <div className="dashboard-cell responsable-col">
                         {editable ? (
-                          <input
-                            type="text"
+                          <select
                             value={getRowField(row, RESPONSABLE_FIELD_INDEX)}
                             onChange={(e) =>
                               updateRowField(row.id, RESPONSABLE_FIELD_INDEX, e.target.value)
                             }
                             onClick={(e) => e.stopPropagation()}
                             aria-label="Responsable de Mantenimiento"
-                          />
+                          >
+                            <option value="">Seleccionar</option>
+                            {responsableOptions(getRowField(row, RESPONSABLE_FIELD_INDEX)).map(
+                              (nombre) => (
+                                <option key={nombre} value={nombre}>
+                                  {nombre}
+                                </option>
+                              )
+                            )}
+                          </select>
                         ) : (
                           getRowField(row, RESPONSABLE_FIELD_INDEX)
                         )}
                       </div>
                     )}
-                    <div className={`dashboard-cell stock-col${isStockLow(row) ? ' stock-low' : ''}`}>
+                    <div className={`dashboard-cell stock-col${getStockAlertClass(row)}`}>
                       {renderStockControl(row.id, getRowField(row, STOCK_FIELD_INDEX), editable)}
                     </div>
                     <div className="dashboard-cell">
@@ -811,7 +827,9 @@ export default function Main1({
                       key={label}
                       className={`dashboard-cell empty${label === 'Imagen' ? ' imagen-col' : ''}${
                         label === 'ID' ? ' number' : ''
-                      }${label === 'Estado' ? ' estado-col' : ''}`}
+                      }${label === 'Estado' ? ' estado-col' : ''}${
+                        label === 'Responsable de Mantenimiento' ? ' responsable-col' : ''
+                      }`}
                     />
                   ))}
                 </div>
@@ -862,9 +880,28 @@ export default function Main1({
                   </div>
                   <div className="dashboard-panel-item">
                     <span>Responsable</span>
-                    <strong>{getRowField(selectedRow, RESPONSABLE_FIELD_INDEX) || '—'}</strong>
+                    {isRowEditable(selectedRow.id) ? (
+                      <select
+                        value={getRowField(selectedRow, RESPONSABLE_FIELD_INDEX)}
+                        onChange={(e) =>
+                          updateRowField(selectedRow.id, RESPONSABLE_FIELD_INDEX, e.target.value)
+                        }
+                        aria-label="Responsable de Mantenimiento"
+                      >
+                        <option value="">Seleccionar</option>
+                        {responsableOptions(getRowField(selectedRow, RESPONSABLE_FIELD_INDEX)).map(
+                          (nombre) => (
+                            <option key={nombre} value={nombre}>
+                              {nombre}
+                            </option>
+                          )
+                        )}
+                      </select>
+                    ) : (
+                      <strong>{getRowField(selectedRow, RESPONSABLE_FIELD_INDEX) || '—'}</strong>
+                    )}
                   </div>
-                  <div className={`dashboard-panel-item${isStockLow(selectedRow) ? ' stock-low' : ''}`}>
+                  <div className={`dashboard-panel-item${getStockAlertClass(selectedRow)}`}>
                     <span>Stock</span>
                     {renderStockControl(
                       selectedRow.id,
@@ -881,6 +918,8 @@ export default function Main1({
                     )}
                     {isStockLow(selectedRow) ? (
                       <em className="dashboard-panel-stock-alert">Stock bajo</em>
+                    ) : isStockNear(selectedRow) ? (
+                      <em className="dashboard-panel-stock-near">Cerca del mínimo</em>
                     ) : (
                       <em className="dashboard-panel-stock-hint">Alerta si el stock es igual o menor</em>
                     )}

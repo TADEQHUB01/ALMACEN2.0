@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import gobiernoLogo from './assets/GOBIERNO.jpg'
 import loginIcon from './assets/login.svg'
 import lupaIcon from './assets/Lupasvg.svg'
+import { responsableOptions } from './responsables.js'
+import { ensureInternetDate, formatFechaHoy, stampMexico, useInternetMexicoTime } from './internetTime.js'
 import './main1.css'
 import './entradas.css'
 
@@ -35,24 +37,6 @@ const migrateFields = (fields) => {
 }
 
 const getRowField = (row, index) => row.fields?.[index] ?? ''
-
-const formatFechaHoy = (date = new Date()) => {
-  const day = String(date.getDate()).padStart(2, '0')
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  return `${day}/${month}/${date.getFullYear()}`
-}
-
-const stampNow = (date = new Date()) => {
-  const day = String(date.getDate()).padStart(2, '0')
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const year = String(date.getFullYear()).slice(-2)
-  const hours = String(date.getHours()).padStart(2, '0')
-  const minutes = String(date.getMinutes()).padStart(2, '0')
-  return {
-    hora: `${hours}:${minutes}`,
-    fecha: `${day}/${month}/${year}`,
-  }
-}
 
 const formatStamp = (fecha, hora) => {
   const time = String(hora ?? '').trim()
@@ -158,6 +142,7 @@ export default function Entradas({ onLogout, onBack }) {
   const menuRef = useRef(null)
   const filterRef = useRef(null)
   const rowsRef = useRef(rows)
+  const mexicoNow = useInternetMexicoTime()
 
   useEffect(() => {
     rowsRef.current = rows
@@ -180,26 +165,39 @@ export default function Entradas({ onLogout, onBack }) {
     setRows((prev) => prev.map((row) => (row.id === selectedRowId ? updater(row) : row)))
   }
 
+  const updateRowField = (rowId, index, value) => {
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.id !== rowId) return row
+        const fields = padFields(row.fields)
+        fields[index] = value
+        return { ...row, fields }
+      })
+    )
+  }
+
   const handleSelectRow = (rowId) => {
     setSelectedRowId(rowId)
     setPanelMinimized(false)
   }
 
-  const handleGenerarIngreso = () => {
-    updateSelected((row) => {
-      const { hora, fecha } = stampNow()
-      return {
-        ...row,
-        horaIngreso: hora,
-        fechaIngreso: fecha,
-      }
-    })
+  const handleGenerarIngreso = async () => {
+    const now = await ensureInternetDate()
+    if (!now) return
+    const { hora, fecha } = stampMexico(now)
+    updateSelected((row) => ({
+      ...row,
+      horaIngreso: hora,
+      fechaIngreso: fecha,
+    }))
   }
 
-  const handleGenerarSalida = () => {
+  const handleGenerarSalida = async () => {
+    const now = await ensureInternetDate()
+    if (!now) return
+    const { hora, fecha } = stampMexico(now)
     updateSelected((row) => {
       if (!hasValue(row.horaIngreso)) return row
-      const { hora, fecha } = stampNow()
       return {
         ...row,
         horaSalida: hora,
@@ -208,7 +206,10 @@ export default function Entradas({ onLogout, onBack }) {
     })
   }
 
-  const handleToggleReingreso = () => {
+  const handleToggleReingreso = async () => {
+    const now = await ensureInternetDate()
+    if (!now) return
+    const { hora, fecha } = stampMexico(now)
     updateSelected((row) => {
       if (!hasValue(row.horaSalida)) return row
       if (hasValue(row.horaRegreso)) {
@@ -218,7 +219,6 @@ export default function Entradas({ onLogout, onBack }) {
           fechaRegreso: '',
         }
       }
-      const { hora, fecha } = stampNow()
       return {
         ...row,
         horaRegreso: hora,
@@ -299,8 +299,8 @@ export default function Entradas({ onLogout, onBack }) {
           <div className="dashboard-toolbar">
             <div className="dashboard-toolbar-left">
               <div className="fecha-hoy-box">
-                <span>Hoy</span>
-                <strong>{formatFechaHoy()}</strong>
+                <span>Hoy México</span>
+                <strong>{formatFechaHoy(mexicoNow)}</strong>
               </div>
               <button type="button" className="admin-action-box" onClick={onBack}>
                 Piezas
@@ -385,7 +385,27 @@ export default function Entradas({ onLogout, onBack }) {
                     <div className={`dashboard-cell estado-col${hasValue(row.horaRegreso) ? ' estado-uso' : ''}`}>
                       {formatStamp(row.fechaRegreso, row.horaRegreso)}
                     </div>
-                    <div className="dashboard-cell">{getRowField(row, RESPONSABLE_FIELD_INDEX)}</div>
+                    <div
+                      className="dashboard-cell responsable-col"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <select
+                        value={getRowField(row, RESPONSABLE_FIELD_INDEX)}
+                        onChange={(e) =>
+                          updateRowField(row.id, RESPONSABLE_FIELD_INDEX, e.target.value)
+                        }
+                        aria-label="Responsable"
+                      >
+                        <option value="">Seleccionar</option>
+                        {responsableOptions(getRowField(row, RESPONSABLE_FIELD_INDEX)).map(
+                          (nombre) => (
+                            <option key={nombre} value={nombre}>
+                              {nombre}
+                            </option>
+                          )
+                        )}
+                      </select>
+                    </div>
                     <div className="dashboard-cell">{getRowField(row, N_P_FIELD_INDEX)}</div>
                     <div className="dashboard-cell">{getRowField(row, N_S_FIELD_INDEX)}</div>
                   </div>
@@ -395,7 +415,9 @@ export default function Entradas({ onLogout, onBack }) {
                     {GRID_HEADERS.map((label) => (
                       <div
                         key={label}
-                        className={`dashboard-cell empty${label === 'ID' ? ' number' : ''}`}
+                        className={`dashboard-cell empty${label === 'ID' ? ' number' : ''}${
+                          label === 'Responsable' ? ' responsable-col' : ''
+                        }`}
                       />
                     ))}
                   </div>
@@ -476,7 +498,22 @@ export default function Entradas({ onLogout, onBack }) {
                       </button>
                       <div className="dashboard-panel-item">
                         <span>Responsable</span>
-                        <strong>{getRowField(selectedRow, RESPONSABLE_FIELD_INDEX) || '—'}</strong>
+                        <select
+                          value={getRowField(selectedRow, RESPONSABLE_FIELD_INDEX)}
+                          onChange={(e) =>
+                            updateRowField(selectedRow.id, RESPONSABLE_FIELD_INDEX, e.target.value)
+                          }
+                          aria-label="Responsable"
+                        >
+                          <option value="">Seleccionar</option>
+                          {responsableOptions(getRowField(selectedRow, RESPONSABLE_FIELD_INDEX)).map(
+                            (nombre) => (
+                              <option key={nombre} value={nombre}>
+                                {nombre}
+                              </option>
+                            )
+                          )}
+                        </select>
                       </div>
                       <div className="dashboard-panel-item">
                         <span>N/P</span>

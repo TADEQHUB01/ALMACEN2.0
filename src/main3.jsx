@@ -158,6 +158,59 @@ const getEstadoClass = (estado) => {
   return ''
 }
 
+const CSV_HEADERS = [
+  'ID',
+  'Componente',
+  'Marca',
+  'Comercializador',
+  'pz',
+  'costo',
+  'guia',
+  'fecha',
+]
+
+const escapeCsvValue = (value) => {
+  const text = String(value ?? '')
+  if (/[",\n\r]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`
+  }
+  return text
+}
+
+const buildComprasCsv = (rows) => {
+  const lines = [
+    CSV_HEADERS.join(','),
+    ...rows.map((row) =>
+      [
+        row.id,
+        getRowField(row, COMPONENTE_FIELD_INDEX),
+        getRowField(row, MARCA_FIELD_INDEX),
+        getRowField(row, COMERCIALIZADOR_FIELD_INDEX),
+        getRowField(row, PZ_FIELD_INDEX),
+        getRowField(row, COSTO_FIELD_INDEX),
+        getRowField(row, GUIA_FIELD_INDEX),
+        getRowField(row, FECHA_ARRIBO_FIELD_INDEX),
+      ]
+        .map(escapeCsvValue)
+        .join(',')
+    ),
+  ]
+  return `\uFEFF${lines.join('\r\n')}`
+}
+
+const downloadComprasCsv = (rows) => {
+  const blob = new Blob([buildComprasCsv(rows)], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  const stamp = format(new Date(), 'dd-MM-yy')
+  link.href = url
+  link.download = `compras-${stamp}.csv`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
 const rowMatchesFilter = (row, filter) => {
   if (!filter) return true
 
@@ -673,6 +726,13 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
               onClick={() => onOpenOrdenes?.()}
             >
               Órdenes
+            </button>
+            <button
+              type="button"
+              className="admin-action-box"
+              onClick={() => downloadComprasCsv(rows)}
+            >
+              Descargar CSV
             </button>
             </div>
           </div>
