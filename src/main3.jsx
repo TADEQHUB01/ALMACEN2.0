@@ -1,16 +1,920 @@
-
+import { useEffect, useRef, useState } from 'react'
+import DatePicker, { registerLocale } from 'react-datepicker'
+import { es } from 'date-fns/locale'
+import { format, isValid, parse } from 'date-fns'
+import gobiernoLogo from './assets/GOBIERNO.jpg'
+import loginIcon from './assets/login.svg'
+import lupaIcon from './assets/Lupasvg.svg'
+import { inspectAndSanitizeImage } from './inspectImage.js'
+import { inspectAndSanitizeFactura } from './inspectFactura.js'
+import 'react-datepicker/dist/react-datepicker.css'
 import './main3.css'
 
+registerLocale('es', es)
 
-const GRID_HEADERS = ['ID', 'Componente', 'Estado', 'Horas totales', 'Responsable de Mantenimiento', 'Stock', 'N/S', 'Imagen']
-const FIELD_COUNT = 6
+const DATE_FORMAT = 'dd/MM/yy'
+
+const GRID_HEADERS = [
+  'ID',
+  'Componente',
+  'Estado',
+  'Marca Fabricante',
+  'Comercializador',
+  'pz',
+  'guia',
+  'Imagen',
+  'Factura',
+  'costo',
+  'fecha de arribo',
+]
+const FIELD_COUNT = 9
+const COMPONENTE_FIELD_INDEX = 0
+const MARCA_FIELD_INDEX = 1
+const COMERCIALIZADOR_FIELD_INDEX = 2
+const PZ_FIELD_INDEX = 3
+const GUIA_FIELD_INDEX = 4
 const IMAGE_FIELD_INDEX = 5
-const COMPONENTE_FIELD_INDEX = 1
-const HORAS_FIELD_INDEX = 0
-const RESPONSABLE_FIELD_INDEX = 2
-const STOCK_FIELD_INDEX = 3
-const NS_FIELD_INDEX = 4
+const FACTURA_FIELD_INDEX = 6
+const COSTO_FIELD_INDEX = 7
+const FECHA_ARRIBO_FIELD_INDEX = 8
 const ROWS_PER_PAGE = 16
-const ESTADOS = ['Cuarentena', 'Inspección', 'Uso', 'Crítico'] // estados de la pieza
+const ESTADOS = ['comprado', 'pendeinte', 'urgente']
 const IMAGE_ACCEPT = 'image/png,image/jpeg,.png,.jpg,.jpeg'
-const STORAGE_KEY = 'almacen2-compras' // clave para almacenar los datos en localStorage
+const FACTURA_ACCEPT = 'application/pdf,image/jpeg,application/xml,text/xml,.pdf,.jpg,.jpeg,.xml'
+const STORAGE_KEY = 'almacen2-compras'
+
+const isAllowedImageFile = (file) => {
+  if (!(file instanceof File)) return false
+  const name = file.name.toLowerCase()
+  const validName = name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg')
+  const validType = !file.type || file.type === 'image/png' || file.type === 'image/jpeg'
+  return validName && validType
+}
+
+const isImageData = (value) =>
+  typeof value === 'string' &&
+  (value.startsWith('data:image/png;base64,') || value.startsWith('data:image/jpeg;base64,'))
+
+const parseFactura = (value) => {
+  if (!value || typeof value !== 'string') return null
+
+  if (value.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(value)
+      if (parsed?.kind && parsed?.data) return parsed
+    } catch {
+      return null
+    }
+  }
+
+  if (isImageData(value)) {
+    return { kind: 'jpg', name: 'factura.jpg', data: value }
+  }
+
+  return null
+}
+
+const serializeFactura = (factura) => JSON.stringify(factura)
+
+const INITIAL_ROWS = [
+  { id: 1, estado: 'comprado', descripcion: '', fields: Array.from({ length: FIELD_COUNT }, () => '') },
+  { id: 2, estado: 'pendeinte', descripcion: '', fields: Array.from({ length: FIELD_COUNT }, () => '') },
+]
+
+const padFields = (fields = []) =>
+  Array.from({ length: FIELD_COUNT }, (_, index) => fields[index] ?? '')
+
+const loadStoredRows = () => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return INITIAL_ROWS
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_ROWS
+    return parsed.map((row) => ({ ...row, fields: padFields(row.fields) }))
+  } catch {
+    return INITIAL_ROWS
+  }
+}
+
+const getRowField = (row, index) => row.fields?.[index] ?? ''
+
+const parseStock = (value) => {
+  const parsed = Number.parseInt(String(value).trim(), 10)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+const parseCosto = (value) => {
+  const raw = String(value ?? '').trim().replace(/[$\s]/g, '')
+  if (!raw) return 0
+
+  const normalized =
+    raw.includes(',') && raw.includes('.')
+      ? raw.replace(/,/g, '')
+      : raw.replace(',', '.')
+  const parsed = Number.parseFloat(normalized)
+  return Number.isFinite(parsed) ? Math.round(parsed * 100) / 100 : 0
+}
+
+const formatCostoAmount = (value) => {
+  if (value === '' || value == null) return ''
+  return `$${parseCosto(value).toFixed(2)}`
+}
+
+const maskCostoInput = (raw) => {
+  let next = String(raw).replace(/[^\d.]/g, '')
+  const dot = next.indexOf('.')
+  if (dot !== -1) {
+    next = `${next.slice(0, dot + 1)}${next.slice(dot + 1).replace(/\./g, '')}`
+    const [integerPart, decimalPart = ''] = next.split('.')
+    next = `${integerPart}.${decimalPart.slice(0, 2)}`
+  }
+  return next
+}
+
+const formatCostoTotal = (value) =>
+  new Intl.NumberFormat('es-MX', {
+    style: 'currency',
+    currency: 'MXN',
+  }).format(value)
+
+const parseArrivalDate = (value) => {
+  if (!value || typeof value !== 'string') return null
+  const trimmed = value.trim()
+  const parsed = parse(trimmed, DATE_FORMAT, new Date())
+  return isValid(parsed) && format(parsed, DATE_FORMAT) === trimmed ? parsed : null
+}
+
+const maskArrivalDate = (raw) => {
+  const digits = String(raw).replace(/\D/g, '').slice(0, 6)
+  if (digits.length <= 2) return digits
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
+}
+
+const getEstadoClass = (estado) => {
+  if (estado === 'comprado') return ' estado-comprado'
+  if (estado === 'pendeinte') return ' estado-pendeinte'
+  if (estado === 'urgente') return ' estado-urgente'
+  return ''
+}
+
+const rowMatchesFilter = (row, filter) => {
+  if (!filter) return true
+
+  const searchable = [
+    String(row.id),
+    row.estado ?? '',
+    row.descripcion ?? '',
+    ...Array.from({ length: FIELD_COUNT }, (_, index) => {
+      const value = getRowField(row, index)
+      if (index === IMAGE_FIELD_INDEX && isImageData(value)) return ''
+      if (index === FACTURA_FIELD_INDEX) return parseFactura(value)?.name ?? ''
+      return value
+    }),
+  ]
+    .join(' ')
+    .toLowerCase()
+
+  return searchable.includes(filter)
+}
+
+export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = true }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [activePage, setActivePage] = useState(1)
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [filterText, setFilterText] = useState('')
+  const [actionMode, setActionMode] = useState(null)
+  const [selectedRowId, setSelectedRowId] = useState(null)
+  const [rows, setRows] = useState(loadStoredRows)
+  const [imageError, setImageError] = useState('')
+  const [panelMinimized, setPanelMinimized] = useState(false)
+  const [saveLabel, setSaveLabel] = useState('Guardar')
+  const menuRef = useRef(null)
+  const filterRef = useRef(null)
+  const skipFilterPageResetRef = useRef(false)
+
+  const normalizedFilter = filterText.trim().toLowerCase()
+  const visibleRows = rows.filter((row) => rowMatchesFilter(row, normalizedFilter))
+  const totalPages = Math.max(1, Math.ceil(visibleRows.length / ROWS_PER_PAGE))
+  const paginatedRows = visibleRows.slice(
+    (activePage - 1) * ROWS_PER_PAGE,
+    activePage * ROWS_PER_PAGE
+  )
+  const emptySlotCount = Math.max(0, ROWS_PER_PAGE - paginatedRows.length)
+  const selectedRow = rows.find((row) => row.id === selectedRowId) ?? null
+  const selectedFactura = selectedRow
+    ? parseFactura(getRowField(selectedRow, FACTURA_FIELD_INDEX))
+    : null
+  const totalComprado = rows.reduce((sum, row) => {
+    if (row.estado !== 'comprado') return sum
+    return sum + parseCosto(getRowField(row, COSTO_FIELD_INDEX))
+  }, 0)
+
+  const isRowEditable = (rowId) =>
+    selectedRowId === rowId &&
+    (actionMode === 'add' || (canEdit && actionMode === 'edit'))
+
+  const updateRowEstado = (rowId, estado) => {
+    setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, estado } : row)))
+  }
+
+  const updateRowDescripcion = (rowId, descripcion) => {
+    setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, descripcion } : row)))
+  }
+
+  const updateRowField = (rowId, index, value) => {
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.id !== rowId) return row
+        const fields = [...(row.fields ?? [])]
+        fields[index] = value
+        return { ...row, fields }
+      })
+    )
+  }
+
+  const setPzValue = (rowId, raw) => {
+    if (raw === '') {
+      updateRowField(rowId, PZ_FIELD_INDEX, '')
+      return
+    }
+
+    if (!/^\d+$/.test(raw)) return
+    updateRowField(rowId, PZ_FIELD_INDEX, String(Number.parseInt(raw, 10)))
+  }
+
+  const bumpPz = (rowId, current, delta) => {
+    updateRowField(rowId, PZ_FIELD_INDEX, String(Math.max(0, parseStock(current) + delta)))
+  }
+
+  const setCostoValue = (rowId, raw) => {
+    updateRowField(rowId, COSTO_FIELD_INDEX, maskCostoInput(raw))
+  }
+
+  const commitCostoValue = (rowId, raw) => {
+    if (raw === '' || raw === '.') {
+      updateRowField(rowId, COSTO_FIELD_INDEX, '')
+      return
+    }
+
+    updateRowField(rowId, COSTO_FIELD_INDEX, parseCosto(raw).toFixed(2))
+  }
+
+  const renderCostoControl = (rowId, current, editable) => {
+    if (!editable) {
+      return formatCostoAmount(current) || '—'
+    }
+
+    return (
+      <div className="costo-control" onClick={(e) => e.stopPropagation()}>
+        <span>$</span>
+        <input
+          type="text"
+          inputMode="decimal"
+          value={current}
+          onChange={(e) => setCostoValue(rowId, e.target.value)}
+          onBlur={() => commitCostoValue(rowId, current)}
+          placeholder="0.00"
+          aria-label="costo"
+        />
+      </div>
+    )
+  }
+
+  const renderPzControl = (rowId, current, editable) => {
+    if (!editable) {
+      return current || '—'
+    }
+
+    return (
+      <div
+        className="stock-control"
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          className="stock-btn"
+          onClick={(e) => {
+            e.stopPropagation()
+            bumpPz(rowId, current, -1)
+          }}
+          aria-label="Quitar piezas"
+        >
+          −
+        </button>
+        <input
+          type="text"
+          inputMode="numeric"
+          value={current}
+          onChange={(e) => setPzValue(rowId, e.target.value)}
+          aria-label="pz"
+        />
+        <button
+          type="button"
+          className="stock-btn"
+          onClick={(e) => {
+            e.stopPropagation()
+            bumpPz(rowId, current, 1)
+          }}
+          aria-label="Añadir piezas"
+        >
+          +
+        </button>
+      </div>
+    )
+  }
+
+  const renderFechaArribo = (rowId, value, editable) => {
+    if (!editable) {
+      return value || ''
+    }
+
+    return (
+      <div
+        className="fecha-arribo-picker"
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <DatePicker
+          selected={parseArrivalDate(value)}
+          onChange={(date) =>
+            updateRowField(rowId, FECHA_ARRIBO_FIELD_INDEX, date ? format(date, DATE_FORMAT) : '')
+          }
+          onChangeRaw={(event) => {
+            event.target.value = maskArrivalDate(event.target.value)
+          }}
+          dateFormat={DATE_FORMAT}
+          placeholderText="dd/mm/yy"
+          locale="es"
+          portalId="root"
+          showPopperArrow={false}
+          calendarStartDay={1}
+          ariaLabel="fecha de arribo"
+        />
+      </div>
+    )
+  }
+
+  const renderTextCell = (row, fieldIndex, label, editable) => {
+    const value = getRowField(row, fieldIndex)
+
+    return (
+      <div key={`${row.id}-${fieldIndex}`} className="dashboard-cell">
+        {editable ? (
+          <input
+            type="text"
+            value={value}
+            onChange={(e) => updateRowField(row.id, fieldIndex, e.target.value)}
+            onClick={(e) => e.stopPropagation()}
+            aria-label={label}
+          />
+        ) : (
+          value
+        )}
+      </div>
+    )
+  }
+
+  const handleImageUpload = async (rowId, file) => {
+    if (!file) return
+
+    setImageError('')
+
+    if (!isAllowedImageFile(file)) {
+      setImageError('Solo se permiten archivos PNG o JPG')
+      return
+    }
+
+    try {
+      const safeImage = await inspectAndSanitizeImage(file)
+      updateRowField(rowId, IMAGE_FIELD_INDEX, safeImage)
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : 'No se pudo inspeccionar la imagen')
+    }
+  }
+
+  const handleFacturaUpload = async (rowId, file) => {
+    if (!file) return
+
+    setImageError('')
+
+    try {
+      const factura = await inspectAndSanitizeFactura(file)
+      updateRowField(rowId, FACTURA_FIELD_INDEX, serializeFactura(factura))
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : 'No se pudo inspeccionar la factura')
+    }
+  }
+
+  const renderFacturaPreview = (value, compact = false) => {
+    const factura = parseFactura(value)
+    if (!factura) return compact ? <span>PDF/JPG/XML</span> : 'Subir PDF, JPG o XML'
+
+    if (factura.kind === 'jpg' && isImageData(factura.data)) {
+      return <img src={factura.data} alt="" className={compact ? 'cell-image-thumb' : undefined} />
+    }
+
+    return (
+      <span className={`factura-file-chip factura-${factura.kind}`}>
+        {factura.kind.toUpperCase()}
+      </span>
+    )
+  }
+
+  const renderImageCell = (row, editable) => {
+    const value = getRowField(row, IMAGE_FIELD_INDEX)
+
+    return (
+      <div className="dashboard-cell imagen-col">
+        {editable ? (
+          <label className="cell-image-upload" onClick={(e) => e.stopPropagation()}>
+            {isImageData(value) ? <img src={value} alt="" /> : <span>PNG/JPG</span>}
+            <input
+              type="file"
+              accept={IMAGE_ACCEPT}
+              onChange={(e) => {
+                handleImageUpload(row.id, e.target.files?.[0])
+                e.target.value = ''
+              }}
+            />
+          </label>
+        ) : isImageData(value) ? (
+          <img src={value} alt="" className="cell-image-thumb" />
+        ) : null}
+      </div>
+    )
+  }
+
+  const renderFacturaCell = (row, editable) => {
+    const value = getRowField(row, FACTURA_FIELD_INDEX)
+    const factura = parseFactura(value)
+
+    return (
+      <div className="dashboard-cell imagen-col">
+        {editable ? (
+          <label className="cell-image-upload" onClick={(e) => e.stopPropagation()}>
+            {renderFacturaPreview(value, true)}
+            <input
+              type="file"
+              accept={FACTURA_ACCEPT}
+              onChange={(e) => {
+                handleFacturaUpload(row.id, e.target.files?.[0])
+                e.target.value = ''
+              }}
+            />
+          </label>
+        ) : factura ? (
+          renderFacturaPreview(value, true)
+        ) : null}
+      </div>
+    )
+  }
+
+  const handleEditClick = () => {
+    if (actionMode === 'edit') {
+      setActionMode(null)
+      setSelectedRowId(null)
+      return
+    }
+
+    setActionMode('edit')
+    setSelectedRowId(null)
+  }
+
+  const handleRemoveClick = () => {
+    if (actionMode === 'remove') {
+      if (selectedRowId === null) {
+        setActionMode(null)
+        return
+      }
+
+      setRows((prev) => prev.filter((row) => row.id !== selectedRowId))
+      setActionMode(null)
+      setSelectedRowId(null)
+      return
+    }
+
+    setActionMode('remove')
+    setSelectedRowId(null)
+  }
+
+  const handleSelectRow = (rowId) => {
+    if (actionMode === 'add') return
+    setImageError('')
+    setSelectedRowId(rowId)
+    setPanelMinimized(false)
+  }
+
+  const handleSavePanel = () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(rows))
+    setActionMode(null)
+    setSaveLabel('Guardado')
+    window.setTimeout(() => setSaveLabel('Guardar'), 1500)
+  }
+
+  const handleAddPiece = () => {
+    if (actionMode === 'add') {
+      setActionMode(null)
+      setSelectedRowId(null)
+      return
+    }
+
+    const nextId = rows.reduce((max, row) => Math.max(max, row.id), 0) + 1
+    const nextRows = [
+      ...rows,
+      {
+        id: nextId,
+        estado: ESTADOS[0],
+        descripcion: '',
+        fields: Array.from({ length: FIELD_COUNT }, () => ''),
+      },
+    ]
+    const targetPage = Math.max(1, Math.ceil(nextRows.length / ROWS_PER_PAGE))
+
+    skipFilterPageResetRef.current = true
+    setFilterText('')
+    setRows(nextRows)
+    setActivePage(targetPage)
+    setActionMode('add')
+    setSelectedRowId(nextId)
+  }
+
+  useEffect(() => {
+    if (activePage > totalPages) {
+      setActivePage(totalPages)
+    }
+  }, [activePage, totalPages])
+
+  useEffect(() => {
+    if (skipFilterPageResetRef.current) {
+      skipFilterPageResetRef.current = false
+      return
+    }
+
+    setActivePage(1)
+  }, [normalizedFilter])
+
+  useEffect(() => {
+    if (!menuOpen) return
+
+    const handleClickOutside = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
+        setMenuOpen(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [menuOpen])
+
+  useEffect(() => {
+    if (!filterOpen) return
+
+    const handleClickOutside = (event) => {
+      if (filterRef.current && !filterRef.current.contains(event.target)) {
+        setFilterOpen(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [filterOpen])
+
+  return (
+    <div className="main3-page">
+      <header>
+        <div className="header-menu" ref={menuRef}>
+          <button
+            type="button"
+            className="header-btn"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-label="Menú"
+            aria-expanded={menuOpen}
+          >
+            <img src={loginIcon} alt="" />
+          </button>
+          {menuOpen && (
+            <div className="header-popup">
+              <p className="header-popup-title">Menú</p>
+              <ul>
+                <li>Perfil</li>
+                <li onClick={onLogout}>Cerrar sesión</li>
+              </ul>
+            </div>
+          )}
+        </div>
+        <img className="gobierno-logo" src={gobiernoLogo} alt="Gobierno" />
+      </header>
+      <main className="dashboard">
+        <div className="dashboard-content">
+          <div className="dashboard-toolbar">
+            <div className="compras-total-box">
+              <span>Total comprado</span>
+              <strong>{formatCostoTotal(totalComprado)}</strong>
+            </div>
+            <div className="admin-actions">
+            <div
+              ref={filterRef}
+              className={`admin-action-box filter-box${filterOpen ? ' expanded' : ''}`}
+            >
+              <img src={lupaIcon} alt="" />
+              {filterOpen ? (
+                <input
+                  type="text"
+                  placeholder="Buscar..."
+                  value={filterText}
+                  onChange={(e) => setFilterText(e.target.value)}
+                  autoFocus
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="filter-toggle"
+                  onClick={() => setFilterOpen(true)}
+                >
+                  Filtro
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              className={`admin-action-box${actionMode === 'add' ? ' active' : ''}`}
+              onClick={handleAddPiece}
+            >
+              {actionMode === 'add' ? 'Confirmar' : 'Añadir compra'}
+            </button>
+            <button
+              type="button"
+              className={`admin-action-box${actionMode === 'remove' ? ' active' : ''}`}
+              onClick={handleRemoveClick}
+            >
+              {actionMode === 'remove' && selectedRowId !== null ? 'Confirmar' : 'Quitar compra'}
+            </button>
+            {canEdit && (
+              <button
+                type="button"
+                className={`admin-action-box${actionMode === 'edit' ? ' active' : ''}`}
+                onClick={handleEditClick}
+              >
+                {actionMode === 'edit' && selectedRowId !== null ? 'Confirmar' : 'Editar compra'}
+              </button>
+            )}
+            <button
+              type="button"
+              className="admin-action-box"
+              onClick={() => onOpenStock?.()}
+            >
+              Stock
+            </button>
+            <button
+              type="button"
+              className="admin-action-box"
+              onClick={() => onOpenOrdenes?.()}
+            >
+              Órdenes
+            </button>
+            </div>
+          </div>
+          <div className={`dashboard-body${panelMinimized ? ' panel-minimized' : ''}`}>
+          <div className="dashboard-grid">
+            <div className="dashboard-grid-scroll">
+              <div className="dashboard-grid-header">
+                {GRID_HEADERS.map((label) => (
+                  <div key={label} className="dashboard-cell header">
+                    {label}
+                  </div>
+                ))}
+              </div>
+              {paginatedRows.map((row) => {
+                const editable = isRowEditable(row.id)
+
+                return (
+                  <div
+                    key={row.id}
+                    className={`dashboard-grid-row selectable${
+                      selectedRowId === row.id ? ' row-selected' : ''
+                    }${actionMode === 'remove' && selectedRowId === row.id ? ' row-remove' : ''}`}
+                    onClick={() => handleSelectRow(row.id)}
+                  >
+                    <div className="dashboard-cell number">{row.id}</div>
+                    {renderTextCell(row, COMPONENTE_FIELD_INDEX, 'Componente', editable)}
+                    <div className={`dashboard-cell estado-col${getEstadoClass(row.estado)}`}>
+                      {editable ? (
+                        <select
+                          value={row.estado || ESTADOS[0]}
+                          onChange={(e) => updateRowEstado(row.id, e.target.value)}
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label="Estado"
+                        >
+                          {ESTADOS.map((estado) => (
+                            <option key={estado} value={estado}>
+                              {estado}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        row.estado ?? ''
+                      )}
+                    </div>
+                    {renderTextCell(row, MARCA_FIELD_INDEX, 'Marca Fabricante', editable)}
+                    {renderTextCell(row, COMERCIALIZADOR_FIELD_INDEX, 'Comercializador', editable)}
+                    <div className="dashboard-cell stock-col">
+                      {renderPzControl(row.id, getRowField(row, PZ_FIELD_INDEX), editable)}
+                    </div>
+                    {renderTextCell(row, GUIA_FIELD_INDEX, 'guia', editable)}
+                    {renderImageCell(row, editable)}
+                    {renderFacturaCell(row, editable)}
+                    <div className="dashboard-cell">
+                      {renderCostoControl(row.id, getRowField(row, COSTO_FIELD_INDEX), editable)}
+                    </div>
+                    <div className="dashboard-cell">
+                      {renderFechaArribo(row.id, getRowField(row, FECHA_ARRIBO_FIELD_INDEX), editable)}
+                    </div>
+                  </div>
+                )
+              })}
+              {Array.from({ length: emptySlotCount }, (_, index) => (
+                <div key={`empty-${activePage}-${index}`} className="dashboard-grid-row empty-slot">
+                  {GRID_HEADERS.map((label) => (
+                    <div
+                      key={label}
+                      className={`dashboard-cell empty${
+                        label === 'Imagen' || label === 'Factura' ? ' imagen-col' : ''
+                      }${label === 'ID' ? ' number' : ''}${label === 'Estado' ? ' estado-col' : ''}`}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+          <aside className={`dashboard-panel${panelMinimized ? ' minimized' : ''}`}>
+            <div className="dashboard-panel-toolbar">
+              {!panelMinimized && (
+                <div className="dashboard-panel-actions">
+                  <button
+                    type="button"
+                    className="dashboard-panel-save"
+                    onClick={handleSavePanel}
+                  >
+                    {saveLabel}
+                  </button>
+                  <button type="button" className="dashboard-panel-save">
+                    Descargar
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                className="dashboard-panel-toggle"
+                onClick={() => setPanelMinimized((open) => !open)}
+                aria-expanded={!panelMinimized}
+                aria-label={panelMinimized ? 'Mostrar panel' : 'Minimizar panel'}
+              >
+                {panelMinimized ? 'Panel' : 'Minimizar'}
+              </button>
+            </div>
+            {!panelMinimized && (
+              selectedRow ? (
+              <>
+                <h2 className="dashboard-panel-title">Compra {selectedRow.id}</h2>
+                <div className="dashboard-panel-fields">
+                  <div className="dashboard-panel-item">
+                    <span>Componente</span>
+                    <strong>{getRowField(selectedRow, COMPONENTE_FIELD_INDEX) || '—'}</strong>
+                  </div>
+                  <div className="dashboard-panel-item">
+                    <span>Estado</span>
+                    <strong className={`dashboard-panel-estado${getEstadoClass(selectedRow.estado)}`}>
+                      {selectedRow.estado || '—'}
+                    </strong>
+                  </div>
+                  <div className="dashboard-panel-item">
+                    <span>Marca Fabricante</span>
+                    <strong>{getRowField(selectedRow, MARCA_FIELD_INDEX) || '—'}</strong>
+                  </div>
+                  <div className="dashboard-panel-item">
+                    <span>Comercializador</span>
+                    <strong>{getRowField(selectedRow, COMERCIALIZADOR_FIELD_INDEX) || '—'}</strong>
+                  </div>
+                  <div className="dashboard-panel-item">
+                    <span>pz</span>
+                    {renderPzControl(
+                      selectedRow.id,
+                      getRowField(selectedRow, PZ_FIELD_INDEX),
+                      isRowEditable(selectedRow.id)
+                    )}
+                  </div>
+                  <div className="dashboard-panel-item">
+                    <span>guia</span>
+                    <strong>{getRowField(selectedRow, GUIA_FIELD_INDEX) || '—'}</strong>
+                  </div>
+                  <div className="dashboard-panel-item">
+                    <span>costo</span>
+                    {renderCostoControl(
+                      selectedRow.id,
+                      getRowField(selectedRow, COSTO_FIELD_INDEX),
+                      isRowEditable(selectedRow.id)
+                    )}
+                  </div>
+                  <div className="dashboard-panel-item">
+                    <span>fecha de arribo</span>
+                    {isRowEditable(selectedRow.id) ? (
+                      renderFechaArribo(
+                        selectedRow.id,
+                        getRowField(selectedRow, FECHA_ARRIBO_FIELD_INDEX),
+                        true
+                      )
+                    ) : (
+                      <strong>{getRowField(selectedRow, FECHA_ARRIBO_FIELD_INDEX) || '—'}</strong>
+                    )}
+                  </div>
+                </div>
+                <div className="dashboard-panel-description">
+                  <span>Descripción</span>
+                  <textarea
+                    value={selectedRow.descripcion ?? ''}
+                    onChange={(e) => updateRowDescripcion(selectedRow.id, e.target.value)}
+                    placeholder="Escribe una descripción de la compra"
+                    rows={4}
+                    aria-label="Descripción de la compra"
+                  />
+                </div>
+                <div className="dashboard-panel-image">
+                  <span>Imagen</span>
+                  <label className="dashboard-panel-image-box">
+                    {isImageData(getRowField(selectedRow, IMAGE_FIELD_INDEX)) ? (
+                      <img
+                        src={getRowField(selectedRow, IMAGE_FIELD_INDEX)}
+                        alt={`Compra ${selectedRow.id}`}
+                      />
+                    ) : (
+                      'Subir PNG o JPG'
+                    )}
+                    <input
+                      type="file"
+                      accept={IMAGE_ACCEPT}
+                      onChange={(e) => {
+                        handleImageUpload(selectedRow.id, e.target.files?.[0])
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className="dashboard-panel-image">
+                  <span>Factura</span>
+                  <label className="dashboard-panel-image-box">
+                    {selectedFactura?.kind === 'jpg' && isImageData(selectedFactura.data) ? (
+                      <img src={selectedFactura.data} alt={`Factura ${selectedRow.id}`} />
+                    ) : selectedFactura ? (
+                      <span className="dashboard-panel-file">
+                        <strong>{selectedFactura.kind.toUpperCase()}</strong>
+                        <em>{selectedFactura.name}</em>
+                      </span>
+                    ) : (
+                      'Subir PDF, JPG o XML'
+                    )}
+                    <input
+                      type="file"
+                      accept={FACTURA_ACCEPT}
+                      onChange={(e) => {
+                        handleFacturaUpload(selectedRow.id, e.target.files?.[0])
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
+                  {selectedFactura ? (
+                    <a
+                      className="dashboard-panel-file-link"
+                      href={selectedFactura.data}
+                      download={selectedFactura.name}
+                    >
+                      Descargar
+                    </a>
+                  ) : null}
+                  {imageError ? <p className="dashboard-panel-image-error">{imageError}</p> : null}
+                </div>
+              </>
+              ) : (
+              <p className="dashboard-panel-empty">Selecciona una compra</p>
+              )
+            )}
+          </aside>
+          </div>
+        </div>
+        <nav className="subpage-nav" aria-label="Subpáginas">
+          {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
+            <button
+              key={page}
+              type="button"
+              className={`subpage-box${activePage === page ? ' active' : ''}`}
+              onClick={() => setActivePage(page)}
+            >
+              {page}
+            </button>
+          ))}
+        </nav>
+      </main>
+    </div>
+  )
+}
