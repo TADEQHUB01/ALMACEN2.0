@@ -3,11 +3,21 @@ import gobiernoLogo from './assets/GOBIERNO.jpg'
 import loginIcon from './assets/login.svg'
 import lupaIcon from './assets/Lupasvg.svg'
 import { inspectAndSanitizeImage } from './inspectImage.js'
+import {
+  ensureInternetDate,
+  formatFechaHoy,
+  formatMexicoStamp,
+  useInternetMexicoTime,
+} from './internetTime.js'
+import { responsableOptions } from './responsables.js'
+import { addFabricante, fabricanteOptions, getFabricantes } from './fabricantes.js'
+import { addNombreComponente, componenteOptions } from './nombresComponentes.js'
+import { deleteComponente, fetchComponentes, saveComponentes } from './componentesApi.js'
 import './main1.css'
 
-const GRID_HEADERS = ['ID', 'Componente', 'Estado', 'Horas totales', 'Responsable de Mantenimiento', 'Stock', 'N/P', 'N/S', 'Imagen']
-const STOCK_HEADERS = ['ID', 'Componente', 'Estado', 'Horas totales', 'Valor', 'Stock', 'N/P', 'N/S', 'Imagen']
-const FIELD_COUNT = 8
+const GRID_HEADERS = ['ID', 'Componente', 'Fabricante', 'Estado', 'Horas totales', 'Responsable de Mantenimiento', 'Stock', 'N/P', 'N/S', 'Imagen']
+const STOCK_HEADERS = ['ID', 'Componente', 'Fabricante', 'Estado', 'Horas totales', 'Valor', 'Stock', 'N/P', 'N/S', 'Imagen']
+const FIELD_COUNT = 9
 const IMAGE_FIELD_INDEX = 5
 const COMPONENTE_FIELD_INDEX = 1
 const HORAS_FIELD_INDEX = 0
@@ -16,16 +26,28 @@ const STOCK_FIELD_INDEX = 3
 const NS_FIELD_INDEX = 4
 const RESPONSABLE_FIELD_INDEX = 6
 const NP_FIELD_INDEX = 7
+const FABRICANTE_FIELD_INDEX = 8
 const ROWS_PER_PAGE = 16
-const ESTADOS = ['Cuarentena', 'Inspección', 'Uso', 'Crítico'] // estados de la pieza
+const ESTADOS = ['Cuarentena', 'Inspección', 'Uso', 'Crítico', 'Almacenaje'] // estados de la pieza
 const IMAGE_ACCEPT = 'image/png,image/jpeg,.png,.jpg,.jpeg'
 const STORAGE_KEY = 'almacen2-piezas'
+const SAVED_AT_KEY = 'almacen2-piezas-at'
+const SYNC_AT_KEY = 'almacen2-piezas-sync'
+const OTHER_FABRICANTE_VALUE = '__otra__'
+const OTHER_COMPONENTE_VALUE = '__otro_componente__'
 
 const isAllowedImageFile = (file) => {
   if (!(file instanceof File)) return false
   const name = file.name.toLowerCase()
   const validName = name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg')
-  const validType = !file.type || file.type === 'image/png' || file.type === 'image/jpeg'
+  const type = file.type.toLowerCase()
+  const validType =
+    !type ||
+    type === 'image/png' ||
+    type === 'image/jpeg' ||
+    type === 'image/jpg' ||
+    type === 'image/pjpeg' ||
+    type === 'application/octet-stream'
   return validName && validType
 }
 
@@ -34,23 +56,14 @@ const isImageData = (value) =>
   (value.startsWith('data:image/png;base64,') || value.startsWith('data:image/jpeg;base64,'))
 
 const INITIAL_ROWS = [
-  { id: 1, estado: 'Cuarentena', descripcion: '', minStock: 0, reportes: [], fields: ['10', '', '', '', '', '', '', ''] },
-  { id: 2, estado: 'Inspección', descripcion: '', minStock: 0, reportes: [], fields: ['25', '', '', '', '', '', '', ''] },
+  { id: 1, estado: 'Cuarentena', descripcion: '', minStock: 0, reportes: [], fields: ['10', '', '', '', '', '', '', '', ''] },
+  { id: 2, estado: 'Inspección', descripcion: '', minStock: 0, reportes: [], fields: ['25', '', '', '', '', '', '', '', ''] },
 ]
 
 const padFields = (fields) =>
   Array.from({ length: FIELD_COUNT }, (_, index) => fields?.[index] ?? '')
 
-const formatReporteFecha = (value) => {
-  const date = value instanceof Date ? value : new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  const day = String(date.getDate()).padStart(2, '0')
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const year = String(date.getFullYear()).slice(-2)
-  const hours = String(date.getHours()).padStart(2, '0')
-  const minutes = String(date.getMinutes()).padStart(2, '0')
-  return `${day}/${month}/${year} ${hours}:${minutes}`
-}
+const formatReporteFecha = (value) => formatMexicoStamp(value)
 
 const displayValue = (value) => {
   const text = String(value ?? '').trim()
@@ -59,6 +72,7 @@ const displayValue = (value) => {
 
 const buildReporteSnapshot = (row) => ({
   componente: getRowField(row, COMPONENTE_FIELD_INDEX),
+  fabricante: getRowField(row, FABRICANTE_FIELD_INDEX),
   estado: row.estado ?? '',
   horas: getRowField(row, HORAS_FIELD_INDEX),
   responsable: getRowField(row, RESPONSABLE_FIELD_INDEX),
@@ -68,22 +82,39 @@ const buildReporteSnapshot = (row) => ({
   imagen: getRowField(row, IMAGE_FIELD_INDEX),
 })
 
+const normalizeRows = (parsed) => {
+  if (!Array.isArray(parsed)) return INITIAL_ROWS
+  return parsed.map((row) => ({
+    ...row,
+    id: Number(row.id),
+    minStock: Number.isFinite(Number(row.minStock)) ? Number(row.minStock) : 0,
+    fields: padFields(row.fields),
+    reportes: Array.isArray(row.reportes) ? row.reportes : [],
+  }))
+}
+
 const loadStoredRows = () => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return INITIAL_ROWS
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_ROWS
-    return parsed.map((row) => ({
-      ...row,
-      minStock: Number.isFinite(Number(row.minStock)) ? Number(row.minStock) : 0,
-      fields: padFields(row.fields),
-      reportes: Array.isArray(row.reportes) ? row.reportes : [],
-    }))
+    return normalizeRows(parsed)
   } catch {
     return INITIAL_ROWS
   }
 }
+
+const persistLocal = (rows, synced = false) => {
+  const stamp = Date.now()
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(rows))
+  localStorage.setItem(SAVED_AT_KEY, String(stamp))
+  if (synced) localStorage.setItem(SYNC_AT_KEY, String(stamp))
+}
+
+const hasUnsyncedLocal = () =>
+  Number(localStorage.getItem(SAVED_AT_KEY) || 0) >
+  Number(localStorage.getItem(SYNC_AT_KEY) || 0)
 
 const getRowField = (row, index) => row.fields?.[index] ?? ''
 
@@ -96,6 +127,19 @@ const isStockLow = (row) => {
   const minStock = Number(row.minStock) || 0
   if (minStock <= 0) return false
   return parseStock(getRowField(row, STOCK_FIELD_INDEX)) <= minStock
+}
+
+const isStockNear = (row) => {
+  const minStock = Number(row.minStock) || 0
+  if (minStock <= 0 || isStockLow(row)) return false
+  const stock = parseStock(getRowField(row, STOCK_FIELD_INDEX))
+  return stock <= Math.ceil(minStock * 1.1)
+}
+
+const getStockAlertClass = (row) => {
+  if (isStockLow(row)) return ' stock-low'
+  if (isStockNear(row)) return ' stock-near'
+  return ''
 }
 
 const parseCosto = (value) => {
@@ -115,12 +159,6 @@ const formatCostoAmount = (value) => {
   return `$${parseCosto(value).toFixed(2)}`
 }
 
-const formatFechaHoy = (date = new Date()) => {
-  const day = String(date.getDate()).padStart(2, '0')
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  return `${day}/${month}/${date.getFullYear()}`
-}
-
 const maskCostoInput = (raw) => {
   let next = String(raw).replace(/[^\d.]/g, '')
   const dot = next.indexOf('.')
@@ -137,10 +175,16 @@ const getEstadoClass = (estado) => { // colores CSS de cada estado
   if (estado === 'Inspección') return ' estado-inspeccion'
   if (estado === 'Uso') return ' estado-uso'
   if (estado === 'Crítico') return ' estado-critico'
+  if (estado === 'Almacenaje') return ' estado-almacenaje'
   return ''
 }
 
-const rowMatchesFilter = (row, filter) => {
+const rowMatchesFilter = (row, filter, estados = [], marcas = []) => {
+  if (estados.length && !estados.includes(row.estado)) return false
+
+  const marca = getRowField(row, FABRICANTE_FIELD_INDEX)
+  if (marcas.length && !marcas.includes(marca)) return false
+
   if (!filter) return true
 
   const searchable = [
@@ -168,11 +212,16 @@ export default function Main1({
   hidePanel = false,
   inventoryValue = false,
   editCostoOnly = false,
+  restrictedEdit = false,
+  canAdd = true,
+  canRemove = true,
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [activePage, setActivePage] = useState(1)
   const [filterOpen, setFilterOpen] = useState(false)
   const [filterText, setFilterText] = useState('')
+  const [filterEstados, setFilterEstados] = useState([])
+  const [filterMarcas, setFilterMarcas] = useState([])
   const [actionMode, setActionMode] = useState(null)
   const [selectedRowId, setSelectedRowId] = useState(null)
   const [rows, setRows] = useState(loadStoredRows)
@@ -181,14 +230,23 @@ export default function Main1({
   const [saveLabel, setSaveLabel] = useState('Guardar')
   const [historyOpen, setHistoryOpen] = useState(false)
   const [reporteDraft, setReporteDraft] = useState('')
+  const [fabricanteOtherRowId, setFabricanteOtherRowId] = useState(null)
+  const [fabricanteOtherText, setFabricanteOtherText] = useState('')
+  const [componenteOtherRowId, setComponenteOtherRowId] = useState(null)
+  const [componenteOtherText, setComponenteOtherText] = useState('')
   const menuRef = useRef(null)
   const filterRef = useRef(null)
   const skipFilterPageResetRef = useRef(false)
+  const mexicoNow = useInternetMexicoTime()
   const rowsRef = useRef(rows)
   rowsRef.current = rows
 
   const normalizedFilter = filterText.trim().toLowerCase()
-  const visibleRows = rows.filter((row) => rowMatchesFilter(row, normalizedFilter))
+  const visibleRows = rows.filter((row) =>
+    rowMatchesFilter(row, normalizedFilter, filterEstados, filterMarcas)
+  )
+  const hasActiveFilters =
+    Boolean(normalizedFilter) || filterEstados.length > 0 || filterMarcas.length > 0
   const totalPages = Math.max(1, Math.ceil(visibleRows.length / ROWS_PER_PAGE))
   const paginatedRows = visibleRows.slice(
     (activePage - 1) * ROWS_PER_PAGE,
@@ -212,6 +270,23 @@ export default function Main1({
     selectedRowId === rowId &&
     (actionMode === 'add' || (canEdit && actionMode === 'edit'))
 
+  const isFieldEditable = (rowId, field) => {
+    if (!isRowEditable(rowId)) return false
+    if (!restrictedEdit) return true
+    return (
+      field === 'estado' ||
+      field === 'horas' ||
+      field === 'imagen' ||
+      field === 'componente' ||
+      field === 'fabricante'
+    )
+  }
+
+  const canManageRows = canEdit && !readOnly && !editCostoOnly && !restrictedEdit
+  const canAddPiezas = canAdd && canManageRows
+  const canRemovePiezas = canRemove && canManageRows
+  const canUseAntecedentes = canEdit && !readOnly && !editCostoOnly
+
   const isCostoEditable = (rowId) =>
     selectedRowId === rowId &&
     (editCostoOnly
@@ -222,12 +297,33 @@ export default function Main1({
     setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, estado } : row)))
   }
 
+  const toggleFilterEstado = (estado) => {
+    setFilterEstados((prev) =>
+      prev.includes(estado) ? prev.filter((item) => item !== estado) : [...prev, estado]
+    )
+  }
+
+  const toggleFilterMarca = (marca) => {
+    setFilterMarcas((prev) =>
+      prev.includes(marca) ? prev.filter((item) => item !== marca) : [...prev, marca]
+    )
+  }
+
+  const marcaFilterTags = [...new Set([
+    ...getFabricantes(),
+    ...rows.map((row) => getRowField(row, FABRICANTE_FIELD_INDEX).trim()).filter(Boolean),
+    ...filterMarcas,
+  ])].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+
   const updateRowDescripcion = (rowId, descripcion) => {
+    if (restrictedEdit) return
     setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, descripcion } : row)))
   }
 
-  const addReporte = (rowId, texto) => {
+  const addReporte = async (rowId, texto) => {
     const trimmed = texto.trim()
+    const now = await ensureInternetDate()
+    if (!now) return
 
     setRows((prev) =>
       prev.map((row) => {
@@ -237,8 +333,8 @@ export default function Main1({
           ...row,
           reportes: [
             {
-              id: Date.now(),
-              fecha: new Date().toISOString(),
+              id: now.getTime(),
+              fecha: now.toISOString(),
               texto: trimmed,
               ...buildReporteSnapshot(row),
             },
@@ -251,6 +347,15 @@ export default function Main1({
   }
 
   const updateRowField = (rowId, index, value) => {
+    if (
+      restrictedEdit &&
+      index !== HORAS_FIELD_INDEX &&
+      index !== IMAGE_FIELD_INDEX &&
+      index !== COMPONENTE_FIELD_INDEX &&
+      index !== FABRICANTE_FIELD_INDEX
+    ) {
+      return
+    }
     setRows((prev) =>
       prev.map((row) => {
         if (row.id !== rowId) return row
@@ -276,6 +381,7 @@ export default function Main1({
   }
 
   const setMinStockValue = (rowId, raw) => {
+    if (restrictedEdit) return
     if (raw === '') {
       setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, minStock: 0 } : row)))
       return
@@ -290,6 +396,7 @@ export default function Main1({
   }
 
   const bumpMinStock = (rowId, current, delta) => {
+    if (restrictedEdit) return
     setRows((prev) =>
       prev.map((row) =>
         row.id === rowId ? { ...row, minStock: Math.max(0, parseStock(current) + delta) } : row
@@ -367,6 +474,134 @@ export default function Main1({
     )
   }
 
+  const commitOtherComponente = (rowId) => {
+    const value = componenteOtherText.trim()
+    setComponenteOtherRowId(null)
+    setComponenteOtherText('')
+    if (!value) return
+    addNombreComponente(value)
+    updateRowField(rowId, COMPONENTE_FIELD_INDEX, value)
+  }
+
+  const renderComponenteControl = (rowId, current, editable) => {
+    if (!editable) {
+      return current || ''
+    }
+
+    if (componenteOtherRowId === rowId) {
+      return (
+        <input
+          type="text"
+          value={componenteOtherText}
+          placeholder="Nuevo componente"
+          onChange={(e) => setComponenteOtherText(e.target.value)}
+          onClick={(e) => e.stopPropagation()}
+          onBlur={() => commitOtherComponente(rowId)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              commitOtherComponente(rowId)
+            }
+            if (e.key === 'Escape') {
+              setComponenteOtherRowId(null)
+              setComponenteOtherText('')
+            }
+          }}
+          aria-label="Nuevo componente"
+          autoFocus
+        />
+      )
+    }
+
+    return (
+      <select
+        value={current}
+        onChange={(e) => {
+          if (e.target.value === OTHER_COMPONENTE_VALUE) {
+            setComponenteOtherRowId(rowId)
+            setComponenteOtherText('')
+            return
+          }
+          updateRowField(rowId, COMPONENTE_FIELD_INDEX, e.target.value)
+        }}
+        onClick={(e) => e.stopPropagation()}
+        aria-label="Componente"
+      >
+        <option value="">Seleccionar</option>
+        {componenteOptions(current).map((nombre) => (
+          <option key={nombre} value={nombre}>
+            {nombre}
+          </option>
+        ))}
+        <option value={OTHER_COMPONENTE_VALUE}>Otro componente...</option>
+      </select>
+    )
+  }
+
+  const commitOtherFabricante = (rowId) => {
+    const value = fabricanteOtherText.trim()
+    setFabricanteOtherRowId(null)
+    setFabricanteOtherText('')
+    if (!value) return
+    addFabricante(value)
+    updateRowField(rowId, FABRICANTE_FIELD_INDEX, value)
+  }
+
+  const renderFabricanteControl = (rowId, current, editable) => {
+    if (!editable) {
+      return current || ''
+    }
+
+    if (fabricanteOtherRowId === rowId) {
+      return (
+        <input
+          type="text"
+          value={fabricanteOtherText}
+          placeholder="Nueva marca"
+          onChange={(e) => setFabricanteOtherText(e.target.value)}
+          onClick={(e) => e.stopPropagation()}
+          onBlur={() => commitOtherFabricante(rowId)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              commitOtherFabricante(rowId)
+            }
+            if (e.key === 'Escape') {
+              setFabricanteOtherRowId(null)
+              setFabricanteOtherText('')
+            }
+          }}
+          aria-label="Nueva marca de fabricante"
+          autoFocus
+        />
+      )
+    }
+
+    return (
+      <select
+        value={current}
+        onChange={(e) => {
+          if (e.target.value === OTHER_FABRICANTE_VALUE) {
+            setFabricanteOtherRowId(rowId)
+            setFabricanteOtherText('')
+            return
+          }
+          updateRowField(rowId, FABRICANTE_FIELD_INDEX, e.target.value)
+        }}
+        onClick={(e) => e.stopPropagation()}
+        aria-label="Fabricante"
+      >
+        <option value="">Seleccionar</option>
+        {fabricanteOptions(current).map((marca) => (
+          <option key={marca} value={marca}>
+            {marca}
+          </option>
+        ))}
+        <option value={OTHER_FABRICANTE_VALUE}>Otra marca...</option>
+      </select>
+    )
+  }
+
   const renderStockControl = (rowId, current, editable) => {
     if (!editable) {
       return current || '—'
@@ -423,23 +658,45 @@ export default function Main1({
     if (actionMode === 'edit') {
       setActionMode(null)
       setSelectedRowId(null)
+      setFabricanteOtherRowId(null)
+      setFabricanteOtherText('')
+      setComponenteOtherRowId(null)
+      setComponenteOtherText('')
       return
     }
 
     setActionMode('edit')
     setSelectedRowId(null)
+    setFabricanteOtherRowId(null)
+    setFabricanteOtherText('')
+    setComponenteOtherRowId(null)
+    setComponenteOtherText('')
   }
 
-  const handleRemoveClick = () => {
+  const handleRemoveClick = async () => {
+    if (!canRemovePiezas) return
     if (actionMode === 'remove') {
       if (selectedRowId === null) {
         setActionMode(null)
         return
       }
 
-      setRows((prev) => prev.filter((row) => row.id !== selectedRowId))
+      const removedId = selectedRowId
+      const nextRows = rows.filter((row) => row.id !== removedId)
+
+      try {
+        await deleteComponente(removedId)
+      } catch {
+        // Si el backend no responde, igual se quita en pantalla y al guardar.
+      }
+
+      persistLocal(nextRows)
+      setRows(nextRows)
       setActionMode(null)
       setSelectedRowId(null)
+      void saveComponentes(nextRows)
+        .then((saved) => persistLocal(normalizeRows(saved), true))
+        .catch(() => {})
       return
     }
 
@@ -455,14 +712,35 @@ export default function Main1({
     setReporteDraft('')
   }
 
-  const handleSavePanel = () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(rows))
+  const handleRowSelect = (event, rowId) => {
+    const target = event.target instanceof Element ? event.target : event.target.parentElement
+    if (
+      target?.closest(
+        'input, select, textarea, button, label, .stock-control, .costo-control, .react-datepicker-wrapper'
+      )
+    ) {
+      return
+    }
+    handleSelectRow(rowId)
+  }
+
+  const handleSavePanel = async () => {
+    persistLocal(rows)
     setActionMode(null)
-    setSaveLabel('Guardado')
+    try {
+      const saved = await saveComponentes(rows)
+      const nextRows = normalizeRows(saved)
+      persistLocal(nextRows, true)
+      setRows(nextRows)
+      setSaveLabel('Guardado')
+    } catch {
+      setSaveLabel('Guardado')
+    }
     window.setTimeout(() => setSaveLabel('Guardar'), 1500)
   }
 
   const handleAddPiece = () => {
+    if (!canAddPiezas) return
     if (actionMode === 'add') {
       setActionMode(null)
       setSelectedRowId(null)
@@ -485,11 +763,47 @@ export default function Main1({
 
     skipFilterPageResetRef.current = true
     setFilterText('')
+    setFilterEstados([])
+    setFilterMarcas([])
     setRows(nextRows)
     setActivePage(targetPage)
     setActionMode('add')
     setSelectedRowId(nextId)
   }
+
+  useEffect(() => {
+    let cancelled = false
+
+    const loadFromApi = async () => {
+      try {
+        if (hasUnsyncedLocal()) {
+          try {
+            const saved = await saveComponentes(rowsRef.current)
+            if (cancelled) return
+            const nextRows = normalizeRows(saved)
+            persistLocal(nextRows, true)
+            setRows(nextRows)
+            return
+          } catch {
+            return
+          }
+        }
+
+        const data = await fetchComponentes()
+        if (cancelled) return
+        const nextRows = normalizeRows(data)
+        persistLocal(nextRows, true)
+        setRows(nextRows)
+      } catch {
+        // Si el backend no está activo se usa el cache local.
+      }
+    }
+
+    loadFromApi()
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     if (activePage > totalPages) {
@@ -499,7 +813,11 @@ export default function Main1({
 
   useEffect(() => {
     return () => {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(rowsRef.current))
+      const snapshot = rowsRef.current
+      persistLocal(snapshot)
+      void saveComponentes(snapshot)
+        .then((saved) => persistLocal(normalizeRows(saved), true))
+        .catch(() => {})
     }
   }, [])
 
@@ -510,7 +828,7 @@ export default function Main1({
     }
 
     setActivePage(1)
-  }, [normalizedFilter])
+  }, [normalizedFilter, filterEstados, filterMarcas])
 
   useEffect(() => {
     if (!menuOpen) return
@@ -541,6 +859,7 @@ export default function Main1({
   return (
     <div className="main1-page">
       <header>
+        {inventoryValue ? <h1 className="header-page-title">Stock</h1> : null}
         <div className="header-menu" ref={menuRef}>
           <button
             type="button"
@@ -578,8 +897,8 @@ export default function Main1({
           <div className="dashboard-toolbar">
             <div className="dashboard-toolbar-left">
               <div className="fecha-hoy-box">
-                <span>Hoy</span>
-                <strong>{formatFechaHoy()}</strong>
+                <span>Hoy México</span>
+                <strong>{formatFechaHoy(mexicoNow)}</strong>
               </div>
               {inventoryValue ? (
                 <div className="inventario-total-box">
@@ -587,16 +906,18 @@ export default function Main1({
                   <strong>{formatCostoAmount(totalInventario)}</strong>
                 </div>
               ) : null}
-              {onBack ? (
-                <button type="button" className="admin-action-box" onClick={onBack}>
-                  Compras
-                </button>
-              ) : null}
             </div>
             <div className="admin-actions">
+            {onBack ? (
+              <button type="button" className="admin-action-box" onClick={onBack}>
+                Compras
+              </button>
+            ) : null}
             <div
               ref={filterRef}
-              className={`admin-action-box filter-box${filterOpen ? ' expanded' : ''}`}
+              className={`admin-action-box filter-box${filterOpen ? ' expanded' : ''}${
+                hasActiveFilters ? ' has-filters' : ''
+              }`}
             >
               <img src={lupaIcon} alt="" />
               {filterOpen ? (
@@ -616,9 +937,40 @@ export default function Main1({
                   Filtro
                 </button>
               )}
+              {filterOpen ? (
+                <div className="filter-tags-panel">
+                  <p>Estado</p>
+                  <div className="filter-tags">
+                    {ESTADOS.map((estado) => (
+                      <button
+                        key={estado}
+                        type="button"
+                        className={`filter-tag${getEstadoClass(estado)}${
+                          filterEstados.includes(estado) ? ' selected' : ''
+                        }`}
+                        onClick={() => toggleFilterEstado(estado)}
+                      >
+                        {estado}
+                      </button>
+                    ))}
+                  </div>
+                  <p>Marca</p>
+                  <div className="filter-tags filter-tags-marcas">
+                    {marcaFilterTags.map((marca) => (
+                      <button
+                        key={marca}
+                        type="button"
+                        className={`filter-tag${filterMarcas.includes(marca) ? ' selected' : ''}`}
+                        onClick={() => toggleFilterMarca(marca)}
+                      >
+                        {marca}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
-            {!readOnly && !editCostoOnly && (
-              <>
+            {canAddPiezas && (
                 <button
                   type="button"
                   className={`admin-action-box${actionMode === 'add' ? ' active' : ''}`}
@@ -626,6 +978,8 @@ export default function Main1({
                 >
                   {actionMode === 'add' ? 'Confirmar' : 'Añadir pieza'}
                 </button>
+            )}
+            {canRemovePiezas && (
                 <button
                   type="button"
                   className={`admin-action-box${actionMode === 'remove' ? ' active' : ''}`}
@@ -633,7 +987,6 @@ export default function Main1({
                 >
                   {actionMode === 'remove' && selectedRowId !== null ? 'Confirmar' : 'Quitar pieza'}
                 </button>
-              </>
             )}
             {canEdit && !readOnly && (
               <button
@@ -656,43 +1009,43 @@ export default function Main1({
             </div>
           </div>
           <div className={`dashboard-body${panelMinimized || hidePanel ? ' panel-minimized' : ''}${inventoryValue ? ' show-valor' : ''}`}>
-          <div className="dashboard-grid">
+            <div className="dashboard-grid">
             <div className="dashboard-grid-scroll">
               <div className="dashboard-grid-header">
                 {gridHeaders.map((label) => (
-                  <div key={label} className="dashboard-cell header">
+                  <div key={label} className={`dashboard-cell header${label === 'ID' ? ' number' : ''}`}>
                     {label}
                   </div>
                 ))}
               </div>
               {paginatedRows.map((row) => {
-                const editable = isRowEditable(row.id)
-
                 return (
                   <div
                     key={row.id}
                     className={`dashboard-grid-row selectable${
                       selectedRowId === row.id ? ' row-selected' : ''
                     }${actionMode === 'remove' && selectedRowId === row.id ? ' row-remove' : ''}`}
-                    onClick={() => handleSelectRow(row.id)}
+                    onMouseDown={(event) => handleRowSelect(event, row.id)}
+                    onClick={(event) => handleRowSelect(event, row.id)}
                   >
                     <div className="dashboard-cell number">{row.id}</div>
                     <div className="dashboard-cell">
-                      {editable ? (
-                        <input
-                          type="text"
-                          value={getRowField(row, COMPONENTE_FIELD_INDEX)}
-                          onChange={(e) => updateRowField(row.id, COMPONENTE_FIELD_INDEX, e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
-                          aria-label="Componente"
-                        />
-                      ) : (
-                        getRowField(row, COMPONENTE_FIELD_INDEX)
+                      {renderComponenteControl(
+                        row.id,
+                        getRowField(row, COMPONENTE_FIELD_INDEX),
+                        isFieldEditable(row.id, 'componente')
+                      )}
+                    </div>
+                    <div className="dashboard-cell">
+                      {renderFabricanteControl(
+                        row.id,
+                        getRowField(row, FABRICANTE_FIELD_INDEX),
+                        isFieldEditable(row.id, 'fabricante')
                       )}
                     </div>
                     {/* Columna Estado */}
                     <div className={`dashboard-cell estado-col${getEstadoClass(row.estado)}`}>
-                      {editable ? (
+                      {isFieldEditable(row.id, 'estado') ? (
                         <select
                           value={row.estado || 'Cuarentena'}
                           onChange={(e) => updateRowEstado(row.id, e.target.value)}
@@ -710,7 +1063,7 @@ export default function Main1({
                       )}
                     </div>
                     <div className="dashboard-cell">
-                      {editable ? (
+                      {isFieldEditable(row.id, 'horas') ? (
                         <input
                           type="text"
                           value={getRowField(row, HORAS_FIELD_INDEX)}
@@ -731,27 +1084,39 @@ export default function Main1({
                         )}
                       </div>
                     ) : (
-                      <div className="dashboard-cell">
-                        {editable ? (
-                          <input
-                            type="text"
+                      <div className="dashboard-cell responsable-col">
+                        {isFieldEditable(row.id, 'responsable') ? (
+                          <select
                             value={getRowField(row, RESPONSABLE_FIELD_INDEX)}
                             onChange={(e) =>
                               updateRowField(row.id, RESPONSABLE_FIELD_INDEX, e.target.value)
                             }
                             onClick={(e) => e.stopPropagation()}
                             aria-label="Responsable de Mantenimiento"
-                          />
+                          >
+                            <option value="">Seleccionar</option>
+                            {responsableOptions(getRowField(row, RESPONSABLE_FIELD_INDEX)).map(
+                              (nombre) => (
+                                <option key={nombre} value={nombre}>
+                                  {nombre}
+                                </option>
+                              )
+                            )}
+                          </select>
                         ) : (
                           getRowField(row, RESPONSABLE_FIELD_INDEX)
                         )}
                       </div>
                     )}
-                    <div className={`dashboard-cell stock-col${isStockLow(row) ? ' stock-low' : ''}`}>
-                      {renderStockControl(row.id, getRowField(row, STOCK_FIELD_INDEX), editable)}
+                    <div className={`dashboard-cell stock-col${getStockAlertClass(row)}`}>
+                      {renderStockControl(
+                        row.id,
+                        getRowField(row, STOCK_FIELD_INDEX),
+                        isFieldEditable(row.id, 'stock')
+                      )}
                     </div>
                     <div className="dashboard-cell">
-                      {editable ? (
+                      {isFieldEditable(row.id, 'np') ? (
                         <input
                           type="text"
                           value={getRowField(row, NP_FIELD_INDEX)}
@@ -764,7 +1129,7 @@ export default function Main1({
                       )}
                     </div>
                     <div className="dashboard-cell">
-                      {editable ? (
+                      {isFieldEditable(row.id, 'ns') ? (
                         <input
                           type="text"
                           value={getRowField(row, NS_FIELD_INDEX)}
@@ -777,7 +1142,7 @@ export default function Main1({
                       )}
                     </div>
                     <div className="dashboard-cell imagen-col">
-                      {editable ? (
+                      {isFieldEditable(row.id, 'imagen') ? (
                         <label className="cell-image-upload" onClick={(e) => e.stopPropagation()}>
                           {isImageData(getRowField(row, IMAGE_FIELD_INDEX)) ? (
                             <img src={getRowField(row, IMAGE_FIELD_INDEX)} alt="" />
@@ -811,15 +1176,17 @@ export default function Main1({
                       key={label}
                       className={`dashboard-cell empty${label === 'Imagen' ? ' imagen-col' : ''}${
                         label === 'ID' ? ' number' : ''
-                      }${label === 'Estado' ? ' estado-col' : ''}`}
+                      }${label === 'Estado' ? ' estado-col' : ''}${
+                        label === 'Responsable de Mantenimiento' ? ' responsable-col' : ''
+                      }`}
                     />
                   ))}
                 </div>
               ))}
             </div>
-          </div>
-          {!hidePanel && (
-          <aside className={`dashboard-panel${panelMinimized ? ' minimized' : ''}`}>
+            </div>
+            {!hidePanel && (
+            <aside className={`dashboard-panel${panelMinimized ? ' minimized' : ''}`}>
             <div className="dashboard-panel-toolbar">
               {!panelMinimized && (
                 <button
@@ -848,7 +1215,27 @@ export default function Main1({
                 <div className="dashboard-panel-fields">
                   <div className="dashboard-panel-item">
                     <span>Componente</span>
-                    <strong>{getRowField(selectedRow, COMPONENTE_FIELD_INDEX) || '—'}</strong>
+                    {isFieldEditable(selectedRow.id, 'componente') ? (
+                      renderComponenteControl(
+                        selectedRow.id,
+                        getRowField(selectedRow, COMPONENTE_FIELD_INDEX),
+                        true
+                      )
+                    ) : (
+                      <strong>{getRowField(selectedRow, COMPONENTE_FIELD_INDEX) || '—'}</strong>
+                    )}
+                  </div>
+                  <div className="dashboard-panel-item">
+                    <span>Fabricante</span>
+                    {isFieldEditable(selectedRow.id, 'fabricante') ? (
+                      renderFabricanteControl(
+                        selectedRow.id,
+                        getRowField(selectedRow, FABRICANTE_FIELD_INDEX),
+                        true
+                      )
+                    ) : (
+                      <strong>{getRowField(selectedRow, FABRICANTE_FIELD_INDEX) || '—'}</strong>
+                    )}
                   </div>
                   <div className="dashboard-panel-item">
                     <span>Estado</span>
@@ -862,14 +1249,33 @@ export default function Main1({
                   </div>
                   <div className="dashboard-panel-item">
                     <span>Responsable</span>
-                    <strong>{getRowField(selectedRow, RESPONSABLE_FIELD_INDEX) || '—'}</strong>
+                    {isFieldEditable(selectedRow.id, 'responsable') ? (
+                      <select
+                        value={getRowField(selectedRow, RESPONSABLE_FIELD_INDEX)}
+                        onChange={(e) =>
+                          updateRowField(selectedRow.id, RESPONSABLE_FIELD_INDEX, e.target.value)
+                        }
+                        aria-label="Responsable de Mantenimiento"
+                      >
+                        <option value="">Seleccionar</option>
+                        {responsableOptions(getRowField(selectedRow, RESPONSABLE_FIELD_INDEX)).map(
+                          (nombre) => (
+                            <option key={nombre} value={nombre}>
+                              {nombre}
+                            </option>
+                          )
+                        )}
+                      </select>
+                    ) : (
+                      <strong>{getRowField(selectedRow, RESPONSABLE_FIELD_INDEX) || '—'}</strong>
+                    )}
                   </div>
-                  <div className={`dashboard-panel-item${isStockLow(selectedRow) ? ' stock-low' : ''}`}>
+                  <div className={`dashboard-panel-item${getStockAlertClass(selectedRow)}`}>
                     <span>Stock</span>
                     {renderStockControl(
                       selectedRow.id,
                       getRowField(selectedRow, STOCK_FIELD_INDEX),
-                      isRowEditable(selectedRow.id)
+                      isFieldEditable(selectedRow.id, 'stock')
                     )}
                   </div>
                   <div className="dashboard-panel-item">
@@ -877,10 +1283,12 @@ export default function Main1({
                     {renderMinStockControl(
                       selectedRow.id,
                       selectedRow.minStock,
-                      canEdit && !readOnly && !editCostoOnly
+                      canManageRows
                     )}
                     {isStockLow(selectedRow) ? (
                       <em className="dashboard-panel-stock-alert">Stock bajo</em>
+                    ) : isStockNear(selectedRow) ? (
+                      <em className="dashboard-panel-stock-near">Cerca del mínimo</em>
                     ) : (
                       <em className="dashboard-panel-stock-hint">Alerta si el stock es igual o menor</em>
                     )}
@@ -896,13 +1304,17 @@ export default function Main1({
                 </div>
                 <div className="dashboard-panel-description">
                   <span>Descripción</span>
-                  <textarea
-                    value={selectedRow.descripcion ?? ''}
-                    onChange={(e) => updateRowDescripcion(selectedRow.id, e.target.value)}
-                    placeholder="Escribe una descripción de la pieza"
-                    rows={4}
-                    aria-label="Descripción de la pieza"
-                  />
+                  {restrictedEdit ? (
+                    <p>{selectedRow.descripcion || '—'}</p>
+                  ) : (
+                    <textarea
+                      value={selectedRow.descripcion ?? ''}
+                      onChange={(e) => updateRowDescripcion(selectedRow.id, e.target.value)}
+                      placeholder="Escribe una descripción de la pieza"
+                      rows={4}
+                      aria-label="Descripción de la pieza"
+                    />
+                  )}
                 </div>
                 <div className="dashboard-panel-history">
                   <button
@@ -915,7 +1327,7 @@ export default function Main1({
                   </button>
                   {historyOpen && (
                     <div className="dashboard-panel-history-list">
-                      {canEdit && !readOnly && !editCostoOnly && (
+                      {canUseAntecedentes && (
                         <form
                           className="dashboard-panel-history-form"
                           onSubmit={(e) => {
@@ -947,6 +1359,10 @@ export default function Main1({
                                 <span>
                                   Componente
                                   <b>{displayValue(reporte.componente)}</b>
+                                </span>
+                                <span>
+                                  Fabricante
+                                  <b>{displayValue(reporte.fabricante)}</b>
                                 </span>
                                 <span>
                                   Estado
@@ -990,24 +1406,37 @@ export default function Main1({
                 </div>
                 <div className="dashboard-panel-image">
                   <span>Imagen</span>
-                  <label className="dashboard-panel-image-box">
-                    {isImageData(getRowField(selectedRow, IMAGE_FIELD_INDEX)) ? (
-                      <img
-                        src={getRowField(selectedRow, IMAGE_FIELD_INDEX)}
-                        alt={`Pieza ${selectedRow.id}`}
+                  {isFieldEditable(selectedRow.id, 'imagen') ? (
+                    <label className="dashboard-panel-image-box">
+                      {isImageData(getRowField(selectedRow, IMAGE_FIELD_INDEX)) ? (
+                        <img
+                          src={getRowField(selectedRow, IMAGE_FIELD_INDEX)}
+                          alt={`Pieza ${selectedRow.id}`}
+                        />
+                      ) : (
+                        'Subir PNG o JPG'
+                      )}
+                      <input
+                        type="file"
+                        accept={IMAGE_ACCEPT}
+                        onChange={(e) => {
+                          handleImageUpload(selectedRow.id, e.target.files?.[0])
+                          e.target.value = ''
+                        }}
                       />
-                    ) : (
-                      'Subir PNG o JPG'
-                    )}
-                    <input
-                      type="file"
-                      accept={IMAGE_ACCEPT}
-                      onChange={(e) => {
-                        handleImageUpload(selectedRow.id, e.target.files?.[0])
-                        e.target.value = ''
-                      }}
-                    />
-                  </label>
+                    </label>
+                  ) : (
+                    <div className="dashboard-panel-image-box">
+                      {isImageData(getRowField(selectedRow, IMAGE_FIELD_INDEX)) ? (
+                        <img
+                          src={getRowField(selectedRow, IMAGE_FIELD_INDEX)}
+                          alt={`Pieza ${selectedRow.id}`}
+                        />
+                      ) : (
+                        '—'
+                      )}
+                    </div>
+                  )}
                   {imageError ? <p className="dashboard-panel-image-error">{imageError}</p> : null}
                 </div>
               </>
@@ -1015,8 +1444,8 @@ export default function Main1({
               <p className="dashboard-panel-empty">Selecciona una pieza</p>
               )
             )}
-          </aside>
-          )}
+            </aside>
+            )}
           </div>
         </div>
         <nav className="subpage-nav" aria-label="Subpáginas">

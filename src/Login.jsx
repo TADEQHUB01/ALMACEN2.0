@@ -15,7 +15,7 @@ export default function Login({ onLogin }) {
 
     if (username === "admin1" && password === "1234") {
       onLogin("main1");
-    } else if (username === "user" && password === "1234") {
+    } else if ((username === "user" || username === "user1") && password === "1234") {
       onLogin("main2");
     } else if (username === "admin2" && password === "1234") {
       onLogin("main3");

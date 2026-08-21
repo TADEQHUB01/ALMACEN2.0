@@ -13,6 +13,7 @@ body:has(.main2-page) #root {
   background-position: center;
   background-repeat: no-repeat;
   filter: brightness(0.9);
+  color-scheme: light;
 }
 
 .main2-page .dashboard {

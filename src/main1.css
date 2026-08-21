@@ -8,11 +8,20 @@ body:has(.main1-page) #root {
 .main1-page {
   position: fixed;
   inset: 0;
+  color-scheme: light;
+}
+
+.main1-page::before {
+  content: '';
+  position: absolute;
+  inset: 0;
   background-image: url('/src/assets/background.jpg');
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
   filter: brightness(0.9);
+  z-index: -1;
+  pointer-events: none;
 }
 
 .main1-page .dashboard {
@@ -104,11 +113,14 @@ body:has(.main1-page) #root {
   align-self: flex-end;
   display: flex;
   flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.45rem;
   margin-bottom: 0.65rem;
   margin-right: 0;
 }
 
+/* Botón activo: Añadir / Quitar / Editar cuando están en modo Confirmar */
 .main1-page .admin-action-box.active {
   background: #671223;
   color: #fff;
@@ -131,17 +143,20 @@ body:has(.main1-page) #root {
   min-height: 0;
   min-width: 0;
   overflow-x: auto;
-  overflow-y: scroll;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
   scrollbar-color: #C0B07D #f5f3ee;
 }
 
 .main1-page .dashboard-grid-scroll {
-  min-width: 70rem;
+  min-width: 76rem;
   width: 100%;
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
   padding-bottom: 0.25rem;
+  box-sizing: border-box;
 }
 
 .main1-page .dashboard-grid::-webkit-scrollbar {
@@ -162,21 +177,25 @@ body:has(.main1-page) #root {
 .main1-page .dashboard-grid-header,
 .main1-page .dashboard-grid-row {
   display: grid;
-  grid-template-columns: minmax(3.1rem, 0.45fr) minmax(7rem, 1.1fr) minmax(7.25rem, 1fr) minmax(6.5rem, 0.95fr) minmax(9.5rem, 1.45fr) minmax(6.5rem, 0.9fr) minmax(5.5rem, 0.8fr) minmax(4.5rem, 0.65fr) minmax(6.5rem, 0.9fr);
-  gap: 0.35rem;
-  min-width: 70rem;
+  grid-template-columns: minmax(4.25rem, 0.5fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.95fr) minmax(0, 1.45fr) minmax(0, 0.9fr) minmax(0, 0.8fr) minmax(0, 0.65fr) minmax(0, 0.9fr);
+  grid-template-rows: minmax(2.35rem, auto);
+  column-gap: 0.35rem;
+  row-gap: 0;
+  min-width: 76rem;
   width: 100%;
   box-sizing: border-box;
+  align-items: stretch;
+  padding: 0 0.15rem;
 }
 
 .main1-page .dashboard-body.show-valor .dashboard-grid-scroll {
-  min-width: 70rem;
+  min-width: 76rem;
 }
 
 .main1-page .dashboard-body.show-valor .dashboard-grid-header,
 .main1-page .dashboard-body.show-valor .dashboard-grid-row {
-  grid-template-columns: minmax(3.1rem, 0.45fr) minmax(7rem, 1.1fr) minmax(7.25rem, 1fr) minmax(6.5rem, 0.95fr) minmax(8rem, 1.2fr) minmax(6.5rem, 0.9fr) minmax(5.5rem, 0.8fr) minmax(4.5rem, 0.65fr) minmax(6.5rem, 0.9fr);
-  min-width: 70rem;
+  grid-template-columns: minmax(4.25rem, 0.5fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.95fr) minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 0.8fr) minmax(0, 0.65fr) minmax(0, 0.9fr);
+  min-width: 76rem;
 }
 
 .main1-page .dashboard-grid-header {
@@ -185,8 +204,6 @@ body:has(.main1-page) #root {
   z-index: 2;
   background: #A9A9A9;
   border-radius: 8px;
-  gap: 0;
-  overflow: hidden;
 }
 
 .main1-page .dashboard-body.panel-minimized .dashboard-grid-scroll,
@@ -198,6 +215,8 @@ body:has(.main1-page) #root {
 .main1-page .dashboard-cell {
   border: none;
   border-radius: 0;
+  min-width: 0;
+  max-width: 100%;
   min-height: 2.35rem;
   padding: 0.35rem 0.4rem;
   box-sizing: border-box;
@@ -219,18 +238,35 @@ body:has(.main1-page) #root {
   font-size: 0.95rem;
   line-height: 1.2;
   text-align: center;
-  padding: 0.65rem 0.35rem;
+  padding: 0.65rem 0.4rem;
   color: #222120;
 }
 
 .main1-page .dashboard-cell.number {
   background: transparent;
+  justify-content: center;
+  padding: 0.35rem 0.4rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.main1-page .dashboard-cell.header.number {
+  padding: 0.65rem 0.4rem;
 }
 
 .main1-page .dashboard-cell.estado-col {
   border: 2px solid #C0B07D;
   border-radius: 8px;
   background: #faf8f3;
+  overflow: visible;
+}
+
+.main1-page .dashboard-cell.responsable-col {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
 }
 
 .main1-page .dashboard-cell.estado-col.estado-inspeccion {
@@ -252,6 +288,11 @@ body:has(.main1-page) #root {
   background: rgba(81, 65, 65, 0.1);
 }
 
+.main1-page .dashboard-cell.estado-col.estado-almacenaje {
+  border-color: #7EC8EA;
+  background: rgb(126 200 234 / 22%);
+}
+
 .main1-page .dashboard-grid-row.row-selected .dashboard-cell.estado-col.estado-inspeccion,
 .main1-page .dashboard-grid-row.row-remove .dashboard-cell.estado-col.estado-inspeccion {
   border-color: #F6C94C;
@@ -270,6 +311,12 @@ body:has(.main1-page) #root {
 
 }
 
+.main1-page .dashboard-grid-row.row-selected .dashboard-cell.estado-col.estado-almacenaje,
+.main1-page .dashboard-grid-row.row-remove .dashboard-cell.estado-col.estado-almacenaje {
+  border-color: #7EC8EA;
+  background: rgb(126 200 234 / 22%);
+}
+
 .main1-page .dashboard-cell.imagen-col {
   background: transparent;
   padding: 0.25rem;
@@ -286,6 +333,13 @@ body:has(.main1-page) #root {
   cursor: pointer;
 }
 
+.main1-page .cell-image-upload {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .main1-page .cell-image-upload span {
   font-size: 0.7rem;
   color: #671223;
@@ -293,7 +347,19 @@ body:has(.main1-page) #root {
 
 .main1-page .cell-image-upload input,
 .main1-page .dashboard-panel-image-box input {
-  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 0;
+  display: block;
+  overflow: hidden;
 }
 
 .main1-page .cell-image-upload img,
@@ -320,6 +386,13 @@ body:has(.main1-page) #root {
 
 .main1-page .dashboard-cell select {
   cursor: pointer;
+  appearance: none;
+  -moz-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23671223' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.15rem center;
+  background-size: 0.7rem;
+  padding-right: 0.95rem;
 }
 
 .main1-page .stock-control {
@@ -359,13 +432,32 @@ body:has(.main1-page) #root {
   color: #E02B2B;
 }
 
+.main1-page .dashboard-cell.stock-near {
+  border: 2px solid #F6C94C;
+  border-radius: 8px;
+  background: rgb(246 201 76 / 10%);
+  color: #222120;
+}
+
 .main1-page .dashboard-grid-row.row-selected .dashboard-cell.stock-low,
 .main1-page .dashboard-grid-row.row-selected:hover .dashboard-cell.stock-low {
   background: rgb(224 43 43 / 16%);
 }
 
+.main1-page .dashboard-grid-row.selectable:hover .dashboard-cell.stock-near,
+.main1-page .dashboard-grid-row.row-selected .dashboard-cell.stock-near,
+.main1-page .dashboard-grid-row.row-selected:hover .dashboard-cell.stock-near {
+  background: rgb(246 201 76 / 16%);
+  border-color: #F6C94C;
+}
+
 .main1-page .dashboard-panel-item.stock-low {
   border-color: #E02B2B;
+}
+
+.main1-page .dashboard-panel-item.stock-near {
+  border-color: #F6C94C;
+  background: rgb(246 201 76 / 10%);
 }
 
 .main1-page .dashboard-panel-stock-alert {
@@ -373,6 +465,13 @@ body:has(.main1-page) #root {
   font-size: 0.72rem;
   font-weight: 700;
   color: #E02B2B;
+}
+
+.main1-page .dashboard-panel-stock-near {
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #8A6A10;
 }
 
 .main1-page .dashboard-panel-stock-hint {
@@ -405,6 +504,8 @@ body:has(.main1-page) #root {
 
 .main1-page .dashboard-grid-row.selectable {
   cursor: pointer;
+  position: relative;
+  z-index: 0;
 }
 
 .main1-page .dashboard-grid-row.selectable:hover .dashboard-cell:not(.estado-col) {
@@ -535,6 +636,25 @@ body:has(.main1-page) #root {
   color: #222120;
 }
 
+.main1-page .dashboard-panel-item select {
+  width: 100%;
+  border: none;
+  outline: none;
+  appearance: none;
+  -moz-appearance: none;
+  background-color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23671223' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.2rem center;
+  background-size: 0.7rem;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #222120;
+  cursor: pointer;
+  padding: 0 1rem 0 0;
+}
+
 .main1-page .dashboard-panel-description {
   display: flex;
   flex-direction: column;
@@ -577,6 +697,10 @@ body:has(.main1-page) #root {
 
 .main1-page .dashboard-panel-estado.estado-cuarentena {
   color: #d4e02b;
+}
+
+.main1-page .dashboard-panel-estado.estado-almacenaje {
+  color: #4A9FD4;
 }
 
 .main1-page .dashboard-panel-image {
@@ -759,6 +883,10 @@ body:has(.main1-page) #root {
   color: #c7b52a;
 }
 
+.main1-page .dashboard-panel-reporte-grid b.estado-almacenaje {
+  color: #4A9FD4;
+}
+
 .main1-page .dashboard-panel-reporte-desc {
   margin: 0;
   font-size: 0.78rem;
@@ -776,6 +904,15 @@ body:has(.main1-page) #root {
   background: #faf8f3;
 }
 
+/* Tamaño 96x48 de Compras, Guardar, Filtro, Añadir, Quitar y Editar (barra derecha) */
+.main1-page .admin-actions .admin-action-box {
+  min-width: 96px;
+  min-height: 48px;
+  height: 48px;
+  justify-content: center;
+}
+
+/* Estilo base de esos botones (borde dorado, fondo blanco) */
 .main1-page .admin-action-box {
   display: inline-flex;
   align-items: center;
@@ -792,6 +929,7 @@ body:has(.main1-page) #root {
   white-space: nowrap;
 }
 
+/* Icono de lupa del botón Filtro */
 .main1-page .admin-action-box img {
   width: 18px;
   height: auto;
@@ -799,9 +937,20 @@ body:has(.main1-page) #root {
   flex-shrink: 0;
 }
 
+/* Botón Filtro cuando está abierto para escribir */
+.main1-page .filter-box {
+  position: relative;
+  overflow: visible;
+}
+
 .main1-page .filter-box.expanded {
   width: 220px;
   cursor: text;
+  z-index: 30;
+}
+
+.main1-page .filter-box.has-filters {
+  border-color: #671223;
 }
 
 .main1-page .filter-toggle {
@@ -823,6 +972,113 @@ body:has(.main1-page) #root {
   font-size: 0.9rem;
   font-weight: 600;
   color: #222120;
+}
+
+.main1-page .filter-tags-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 320px;
+  max-height: 18rem;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.65rem 0.7rem 0.75rem;
+  border: 2px solid #C0B07D;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 14%);
+  cursor: default;
+  white-space: normal;
+  box-sizing: border-box;
+}
+
+.main1-page .filter-tags-panel p {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #671223;
+  letter-spacing: 0.02em;
+}
+
+.main1-page .filter-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.main1-page .filter-tags-marcas {
+  max-height: 9.5rem;
+  overflow: auto;
+}
+
+.main1-page .filter-tag {
+  padding: 0.18rem 0.5rem;
+  border: 1px solid #C0B07D;
+  border-radius: 999px;
+  background: #faf8f3;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #222120;
+  cursor: pointer;
+  line-height: 1.25;
+}
+
+.main1-page .filter-tag.selected {
+  background: #671223;
+  border-color: #671223;
+  color: #fff;
+}
+
+.main1-page .filter-tag.estado-cuarentena {
+  border-color: #d4e02b;
+  background: rgb(212 224 43 / 18%);
+}
+
+.main1-page .filter-tag.estado-inspeccion {
+  border-color: #F6C94C;
+  background: rgb(246 201 76 / 18%);
+}
+
+.main1-page .filter-tag.estado-uso {
+  border-color: #2C833C;
+  background: rgb(44 131 60 / 14%);
+}
+
+.main1-page .filter-tag.estado-critico {
+  border-color: #E02B2B;
+  background: rgb(224 43 43 / 12%);
+}
+
+.main1-page .filter-tag.estado-almacenaje {
+  border-color: #7EC8EA;
+  background: rgb(126 200 234 / 22%);
+}
+
+.main1-page .filter-tag.estado-cuarentena.selected {
+  color: #222120;
+  background: rgb(212 224 43 / 55%);
+}
+
+.main1-page .filter-tag.estado-inspeccion.selected {
+  color: #222120;
+  background: rgb(246 201 76 / 55%);
+}
+
+.main1-page .filter-tag.estado-uso.selected {
+  color: #222120;
+  background: rgb(44 131 60 / 32%);
+}
+
+.main1-page .filter-tag.estado-critico.selected {
+  color: #222120;
+  background: rgb(224 43 43 / 28%);
+}
+
+.main1-page .filter-tag.estado-almacenaje.selected {
+  color: #222120;
+  background: rgb(126 200 234 / 55%);
 }
 
 
@@ -870,7 +1126,7 @@ body:has(.main1-page) #root {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding-right: 24px;
+  padding: 0 24px;
   gap: 2rem;
 }
 
@@ -958,4 +1214,14 @@ body:has(.main1-page) #root {
   object-fit: contain;
   border-radius: 12px;
   z-index: 11;
+}
+
+.main1-page .header-page-title {
+  margin: 0 auto 0 0;
+  font-size: 2.1rem;
+  font-weight: 700;
+  color: #e9d5ab;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  white-space: nowrap;
 }

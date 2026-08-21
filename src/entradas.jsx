@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import gobiernoLogo from './assets/GOBIERNO.jpg'
 import loginIcon from './assets/login.svg'
 import lupaIcon from './assets/Lupasvg.svg'
+import { responsableOptions } from './responsables.js'
+import { ensureInternetDate, formatFechaHoy, stampMexico, useInternetMexicoTime } from './internetTime.js'
 import './main1.css'
 import './entradas.css'
 
@@ -11,82 +13,84 @@ const GRID_HEADERS = [
   'Ingreso',
   'Salida',
   'Reingreso',
-  'hora',
-  'fecha',
   'Responsable',
   'N/P',
   'N/S',
 ]
-const FIELD_COUNT = 7
-const COMPONENTE_FIELD_INDEX = 1
-const HORA_FIELD_INDEX = 2
-const FECHA_FIELD_INDEX = 3
-const RESPONSABLE_FIELD_INDEX = 4
-const N_P_FIELD_INDEX = 5
-const N_S_FIELD_INDEX = 6
+const FIELD_COUNT = 4
+const COMPONENTE_FIELD_INDEX = 0
+const RESPONSABLE_FIELD_INDEX = 1
+const N_P_FIELD_INDEX = 2
+const N_S_FIELD_INDEX = 3
 const ROWS_PER_PAGE = 16
 const STORAGE_KEY = 'almacen2-entradas'
 
 const padFields = (fields) =>
   Array.from({ length: FIELD_COUNT }, (_, index) => fields?.[index] ?? '')
 
+const migrateFields = (fields) => {
+  const raw = Array.isArray(fields) ? fields : []
+  if (raw.length >= 7) {
+    return padFields([raw[1], raw[4], raw[5], raw[6]])
+  }
+  return padFields(raw)
+}
+
 const getRowField = (row, index) => row.fields?.[index] ?? ''
 
-const formatFechaHoy = (date = new Date()) => {
-  const day = String(date.getDate()).padStart(2, '0')
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  return `${day}/${month}/${date.getFullYear()}`
+const formatStamp = (fecha, hora) => {
+  const time = String(hora ?? '').trim()
+  const day = String(fecha ?? '').trim()
+  if (!time && !day) return '—'
+  if (time && day) return `${day} ${time}`
+  return time || day
 }
 
-const formatHora = (date = new Date()) => {
-  const hours = String(date.getHours()).padStart(2, '0')
-  const minutes = String(date.getMinutes()).padStart(2, '0')
-  return `${hours}:${minutes}`
-}
+const hasValue = (value) => Boolean(String(value ?? '').trim())
 
-const getMovimientoClass = (movimiento) => {
-  if (movimiento === 'Entrada') return ' estado-uso'
-  if (movimiento === 'Salida') return ' estado-critico'
+const getEstadoMovimiento = (row) => {
+  if (hasValue(row.horaRegreso)) return 'Reingreso'
+  if (hasValue(row.horaSalida)) return 'Salida'
+  if (hasValue(row.horaIngreso)) return 'Ingreso'
   return ''
 }
 
-const displayHora = (value) => {
-  const text = String(value ?? '').trim()
-  return text || '—'
+const getMovimientoClass = (estado) => {
+  if (estado === 'Ingreso' || estado === 'Reingreso') return ' estado-uso'
+  if (estado === 'Salida') return ' estado-critico'
+  return ''
 }
 
-const normalizeMemoria = (row) => {
-  const horaIngreso = String(row.horaIngreso ?? '').trim()
-  const horaSalida = String(row.horaSalida ?? '').trim()
-  const horaRegreso = String(row.horaRegreso ?? '').trim()
-
-  return {
-    ingreso: row.ingreso === true || Boolean(horaIngreso),
-    horaIngreso,
-    horaSalida,
-    horaRegreso,
-  }
-}
+const normalizeMemoria = (row) => ({
+  horaIngreso: String(row.horaIngreso ?? '').trim(),
+  fechaIngreso: String(row.fechaIngreso ?? '').trim(),
+  horaSalida: String(row.horaSalida ?? '').trim(),
+  fechaSalida: String(row.fechaSalida ?? '').trim(),
+  horaRegreso: String(row.horaRegreso ?? '').trim(),
+  fechaRegreso: String(row.fechaRegreso ?? '').trim(),
+})
 
 const INITIAL_ROWS = [
   {
     id: 1,
-    movimiento: '',
     descripcion: '',
-    ingreso: false,
     horaIngreso: '',
+    fechaIngreso: '',
     horaSalida: '',
+    fechaSalida: '',
     horaRegreso: '',
+    fechaRegreso: '',
     fields: padFields([]),
   },
   {
     id: 2,
-    movimiento: '',
     descripcion: '',
-    ingreso: false,
     horaIngreso: '',
+    fechaIngreso: '',
     horaSalida: '',
+    fechaSalida: '',
     horaRegreso: '',
+    fechaRegreso: '',
     fields: padFields([]),
   },
 ]
@@ -97,20 +101,12 @@ const loadStoredRows = () => {
     if (!raw) return INITIAL_ROWS
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_ROWS
-    return parsed.map((row) => {
-      const fields = padFields(row.fields)
-      const memoria = normalizeMemoria({ ...row, fields })
-      return {
-        ...row,
-        movimiento: row.movimiento === 'Salida' ? 'Salida' : 'Entrada',
-        descripcion: row.descripcion ?? '',
-        fields,
-        ingreso: memoria.ingreso,
-        horaIngreso: memoria.horaIngreso,
-        horaSalida: memoria.horaSalida,
-        horaRegreso: memoria.horaRegreso,
-      }
-    })
+    return parsed.map((row) => ({
+      id: row.id,
+      descripcion: row.descripcion ?? '',
+      fields: migrateFields(row.fields),
+      ...normalizeMemoria(row),
+    }))
   } catch {
     return INITIAL_ROWS
   }
@@ -121,11 +117,11 @@ const rowMatchesFilter = (row, filter) => {
 
   const searchable = [
     String(row.id),
-    row.movimiento ?? '',
+    getEstadoMovimiento(row),
     row.descripcion ?? '',
-    row.ingreso ? `ya ingreso ingreso ${row.horaIngreso ?? ''}` : '',
-    row.horaSalida ? `ya salio salida ${row.horaSalida}` : '',
-    row.horaRegreso ? `reingreso regreso ${row.horaRegreso}` : '',
+    formatStamp(row.fechaIngreso, row.horaIngreso),
+    formatStamp(row.fechaSalida, row.horaSalida),
+    formatStamp(row.fechaRegreso, row.horaRegreso),
     ...Array.from({ length: FIELD_COUNT }, (_, index) => getRowField(row, index)),
   ]
     .join(' ')
@@ -146,6 +142,7 @@ export default function Entradas({ onLogout, onBack }) {
   const menuRef = useRef(null)
   const filterRef = useRef(null)
   const rowsRef = useRef(rows)
+  const mexicoNow = useInternetMexicoTime()
 
   useEffect(() => {
     rowsRef.current = rows
@@ -161,9 +158,22 @@ export default function Entradas({ onLogout, onBack }) {
   )
   const emptySlotCount = Math.max(0, ROWS_PER_PAGE - paginatedRows.length)
   const selectedRow = rows.find((row) => row.id === selectedRowId) ?? null
+  const selectedEstado = selectedRow ? getEstadoMovimiento(selectedRow) : ''
 
-  const updateRowDescripcion = (rowId, descripcion) => {
-    setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, descripcion } : row)))
+  const updateSelected = (updater) => {
+    if (selectedRowId == null) return
+    setRows((prev) => prev.map((row) => (row.id === selectedRowId ? updater(row) : row)))
+  }
+
+  const updateRowField = (rowId, index, value) => {
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.id !== rowId) return row
+        const fields = padFields(row.fields)
+        fields[index] = value
+        return { ...row, fields }
+      })
+    )
   }
 
   const handleSelectRow = (rowId) => {
@@ -171,71 +181,60 @@ export default function Entradas({ onLogout, onBack }) {
     setPanelMinimized(false)
   }
 
-  const handleGenerarIngreso = () => {
-    if (selectedRowId == null) return
-
-    setRows((prev) =>
-      prev.map((row) => {
-        if (row.id !== selectedRowId) return row
-
-        const hora = formatHora()
-        return {
-          ...row,
-          ingreso: true,
-          horaIngreso: hora,
-          movimiento: 'Entrada',
-        }
-      })
-    )
+  const handleGenerarIngreso = async () => {
+    const now = await ensureInternetDate()
+    if (!now) return
+    const { hora, fecha } = stampMexico(now)
+    updateSelected((row) => ({
+      ...row,
+      horaIngreso: hora,
+      fechaIngreso: fecha,
+    }))
   }
 
-  const handleGenerarSalida = () => {
-    if (selectedRowId == null) return
-
-    setRows((prev) =>
-      prev.map((row) => {
-        if (row.id !== selectedRowId) return row
-
-        const hora = formatHora()
-        return {
-          ...row,
-          horaSalida: hora,
-          movimiento: 'Salida',
-        }
-      })
-    )
+  const handleGenerarSalida = async () => {
+    const now = await ensureInternetDate()
+    if (!now) return
+    const { hora, fecha } = stampMexico(now)
+    updateSelected((row) => {
+      if (!hasValue(row.horaIngreso)) return row
+      return {
+        ...row,
+        horaSalida: hora,
+        fechaSalida: fecha,
+      }
+    })
   }
 
-  const handleToggleReingreso = () => {
-    if (selectedRowId == null) return
-
-    setRows((prev) =>
-      prev.map((row) => {
-        if (row.id !== selectedRowId) return row
-
-        const yaRegreso = Boolean(String(row.horaRegreso ?? '').trim())
-        if (yaRegreso) {
-          return {
-            ...row,
-            horaRegreso: '',
-            movimiento: row.horaSalida ? 'Salida' : row.movimiento,
-          }
-        }
-
-        const hora = formatHora()
+  const handleToggleReingreso = async () => {
+    const now = await ensureInternetDate()
+    if (!now) return
+    const { hora, fecha } = stampMexico(now)
+    updateSelected((row) => {
+      if (!hasValue(row.horaSalida)) return row
+      if (hasValue(row.horaRegreso)) {
         return {
           ...row,
-          horaRegreso: hora,
-          movimiento: 'Entrada',
+          horaRegreso: '',
+          fechaRegreso: '',
         }
-      })
-    )
+      }
+      return {
+        ...row,
+        horaRegreso: hora,
+        fechaRegreso: fecha,
+      }
+    })
   }
 
   const handleSavePanel = () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(rows))
     setSaveLabel('Guardado')
     window.setTimeout(() => setSaveLabel('Guardar'), 1500)
+  }
+
+  const updateRowDescripcion = (rowId, descripcion) => {
+    setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, descripcion } : row)))
   }
 
   useEffect(() => {
@@ -300,8 +299,8 @@ export default function Entradas({ onLogout, onBack }) {
           <div className="dashboard-toolbar">
             <div className="dashboard-toolbar-left">
               <div className="fecha-hoy-box">
-                <span>Hoy</span>
-                <strong>{formatFechaHoy()}</strong>
+                <span>Hoy México</span>
+                <strong>{formatFechaHoy(mexicoNow)}</strong>
               </div>
               <button type="button" className="admin-action-box" onClick={onBack}>
                 Piezas
@@ -348,6 +347,13 @@ export default function Entradas({ onLogout, onBack }) {
               >
                 Generar salida
               </button>
+              <button
+                type="button"
+                className="admin-action-box"
+                onClick={handleToggleReingreso}
+              >
+                Generar reingreso
+              </button>
             </div>
           </div>
           <div className={`dashboard-body${panelMinimized ? ' panel-minimized' : ''}`}>
@@ -355,7 +361,7 @@ export default function Entradas({ onLogout, onBack }) {
               <div className="dashboard-grid-scroll">
                 <div className="dashboard-grid-header">
                   {GRID_HEADERS.map((label) => (
-                    <div key={label} className="dashboard-cell header">
+                    <div key={label} className={`dashboard-cell header${label === 'ID' ? ' number' : ''}`}>
                       {label}
                     </div>
                   ))}
@@ -370,28 +376,48 @@ export default function Entradas({ onLogout, onBack }) {
                   >
                     <div className="dashboard-cell number">{row.id}</div>
                     <div className="dashboard-cell">{getRowField(row, COMPONENTE_FIELD_INDEX)}</div>
-                    <div className={`dashboard-cell estado-col${row.horaIngreso ? ' estado-uso' : ''}`}>
-                      {displayHora(row.horaIngreso)}
+                    <div className={`dashboard-cell estado-col${hasValue(row.horaIngreso) ? ' estado-uso' : ''}`}>
+                      {formatStamp(row.fechaIngreso, row.horaIngreso)}
                     </div>
-                    <div className={`dashboard-cell estado-col${row.horaSalida ? ' estado-critico' : ''}`}>
-                      {displayHora(row.horaSalida)}
+                    <div className={`dashboard-cell estado-col${hasValue(row.horaSalida) ? ' estado-critico' : ''}`}>
+                      {formatStamp(row.fechaSalida, row.horaSalida)}
                     </div>
-                    <div className={`dashboard-cell estado-col${row.horaRegreso ? ' estado-uso' : ''}`}>
-                      {displayHora(row.horaRegreso)}
+                    <div className={`dashboard-cell estado-col${hasValue(row.horaRegreso) ? ' estado-uso' : ''}`}>
+                      {formatStamp(row.fechaRegreso, row.horaRegreso)}
                     </div>
-                    <div className="dashboard-cell">{getRowField(row, HORA_FIELD_INDEX)}</div>
-                    <div className="dashboard-cell">{getRowField(row, FECHA_FIELD_INDEX)}</div>
-                    <div className="dashboard-cell">{getRowField(row, RESPONSABLE_FIELD_INDEX)}</div>
+                    <div
+                      className="dashboard-cell responsable-col"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <select
+                        value={getRowField(row, RESPONSABLE_FIELD_INDEX)}
+                        onChange={(e) =>
+                          updateRowField(row.id, RESPONSABLE_FIELD_INDEX, e.target.value)
+                        }
+                        aria-label="Responsable"
+                      >
+                        <option value="">Seleccionar</option>
+                        {responsableOptions(getRowField(row, RESPONSABLE_FIELD_INDEX)).map(
+                          (nombre) => (
+                            <option key={nombre} value={nombre}>
+                              {nombre}
+                            </option>
+                          )
+                        )}
+                      </select>
+                    </div>
                     <div className="dashboard-cell">{getRowField(row, N_P_FIELD_INDEX)}</div>
                     <div className="dashboard-cell">{getRowField(row, N_S_FIELD_INDEX)}</div>
                   </div>
                 ))}
                 {Array.from({ length: emptySlotCount }, (_, index) => (
-                  <div key={`empty-${activePage}-${index}`} className="dashboard-grid-row empty-slot">
+                  <div key={`empty-${currentPage}-${index}`} className="dashboard-grid-row empty-slot">
                     {GRID_HEADERS.map((label) => (
                       <div
                         key={label}
-                        className={`dashboard-cell empty${label === 'ID' ? ' number' : ''}`}
+                        className={`dashboard-cell empty${label === 'ID' ? ' number' : ''}${
+                          label === 'Responsable' ? ' responsable-col' : ''
+                        }`}
                       />
                     ))}
                   </div>
@@ -429,44 +455,65 @@ export default function Entradas({ onLogout, onBack }) {
                         <strong>{getRowField(selectedRow, COMPONENTE_FIELD_INDEX) || '—'}</strong>
                       </div>
                       <div className="dashboard-panel-item">
+                        <span>Estado</span>
+                        <strong className={`dashboard-panel-estado${getMovimientoClass(selectedEstado)}`}>
+                          {selectedEstado || '—'}
+                        </strong>
+                      </div>
+                      <button
+                        type="button"
+                        className="dashboard-panel-item clickable"
+                        onClick={handleGenerarIngreso}
+                      >
                         <span>Ingreso</span>
-                        <strong className={`dashboard-panel-estado${selectedRow.horaIngreso ? ' estado-uso' : ''}`}>
-                          {selectedRow.horaIngreso ? `Ingresó ${selectedRow.horaIngreso}` : 'Sin ingreso'}
+                        <strong className={`dashboard-panel-estado${hasValue(selectedRow.horaIngreso) ? ' estado-uso' : ''}`}>
+                          {hasValue(selectedRow.horaIngreso)
+                            ? formatStamp(selectedRow.fechaIngreso, selectedRow.horaIngreso)
+                            : 'Sin ingreso'}
                         </strong>
-                      </div>
-                      <div className="dashboard-panel-item">
+                      </button>
+                      <button
+                        type="button"
+                        className="dashboard-panel-item clickable"
+                        onClick={handleGenerarSalida}
+                      >
                         <span>Salida</span>
-                        <strong className={`dashboard-panel-estado${selectedRow.horaSalida ? ' estado-critico' : ''}`}>
-                          {selectedRow.horaSalida ? `Salió ${selectedRow.horaSalida}` : 'En almacén'}
+                        <strong className={`dashboard-panel-estado${hasValue(selectedRow.horaSalida) ? ' estado-critico' : ''}`}>
+                          {hasValue(selectedRow.horaSalida)
+                            ? formatStamp(selectedRow.fechaSalida, selectedRow.horaSalida)
+                            : 'En almacén'}
                         </strong>
-                      </div>
+                      </button>
                       <button
                         type="button"
                         className="dashboard-panel-item clickable"
                         onClick={handleToggleReingreso}
                       >
                         <span>Reingreso</span>
-                        <strong className={`dashboard-panel-estado${selectedRow.horaRegreso ? ' estado-uso' : ''}`}>
-                          {selectedRow.horaRegreso ? `Regresó ${selectedRow.horaRegreso}` : 'Sin reingreso'}
+                        <strong className={`dashboard-panel-estado${hasValue(selectedRow.horaRegreso) ? ' estado-uso' : ''}`}>
+                          {hasValue(selectedRow.horaRegreso)
+                            ? formatStamp(selectedRow.fechaRegreso, selectedRow.horaRegreso)
+                            : 'Sin reingreso'}
                         </strong>
                       </button>
                       <div className="dashboard-panel-item">
-                        <span>Movimiento</span>
-                        <strong className={`dashboard-panel-estado${getMovimientoClass(selectedRow.movimiento)}`}>
-                          {selectedRow.movimiento || '—'}
-                        </strong>
-                      </div>
-                      <div className="dashboard-panel-item">
-                        <span>hora</span>
-                        <strong>{getRowField(selectedRow, HORA_FIELD_INDEX) || '—'}</strong>
-                      </div>
-                      <div className="dashboard-panel-item">
-                        <span>fecha</span>
-                        <strong>{getRowField(selectedRow, FECHA_FIELD_INDEX) || '—'}</strong>
-                      </div>
-                      <div className="dashboard-panel-item">
                         <span>Responsable</span>
-                        <strong>{getRowField(selectedRow, RESPONSABLE_FIELD_INDEX) || '—'}</strong>
+                        <select
+                          value={getRowField(selectedRow, RESPONSABLE_FIELD_INDEX)}
+                          onChange={(e) =>
+                            updateRowField(selectedRow.id, RESPONSABLE_FIELD_INDEX, e.target.value)
+                          }
+                          aria-label="Responsable"
+                        >
+                          <option value="">Seleccionar</option>
+                          {responsableOptions(getRowField(selectedRow, RESPONSABLE_FIELD_INDEX)).map(
+                            (nombre) => (
+                              <option key={nombre} value={nombre}>
+                                {nombre}
+                              </option>
+                            )
+                          )}
+                        </select>
                       </div>
                       <div className="dashboard-panel-item">
                         <span>N/P</span>
