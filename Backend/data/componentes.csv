@@ -1,0 +1,4 @@
+﻿id,componente,estado,horas_totales,responsable,stock,np,ns,descripcion,min_stock,costo
+1,PALA,Uso,200,María López,2,56,1232132FDG,,1,10000.00
+2,GPS,Uso,100,Juan Pérez,1,25,2434efefg-123,"Garmin funcional
+",1,20000.00

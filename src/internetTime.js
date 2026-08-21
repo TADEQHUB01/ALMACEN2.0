@@ -107,9 +107,12 @@ const mexicoParts = (date) => {
     hourCycle: 'h23',
   }).formatToParts(date)
 
-  return Object.fromEntries(
+  const mapped = Object.fromEntries(
     parts.filter((part) => part.type !== 'literal').map((part) => [part.type, part.value])
   )
+
+  if (mapped.hour === '24') mapped.hour = '00'
+  return mapped
 }
 
 export const formatFechaHoy = (date) => {

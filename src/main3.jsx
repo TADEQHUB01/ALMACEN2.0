@@ -47,7 +47,14 @@ const isAllowedImageFile = (file) => {
   if (!(file instanceof File)) return false
   const name = file.name.toLowerCase()
   const validName = name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg')
-  const validType = !file.type || file.type === 'image/png' || file.type === 'image/jpeg'
+  const type = file.type.toLowerCase()
+  const validType =
+    !type ||
+    type === 'image/png' ||
+    type === 'image/jpeg' ||
+    type === 'image/jpg' ||
+    type === 'image/pjpeg' ||
+    type === 'application/octet-stream'
   return validName && validType
 }
 
@@ -208,7 +215,8 @@ const downloadComprasCsv = (rows) => {
   document.body.appendChild(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(url)
+  // Firefox can cancel the download if the blob URL is revoked immediately.
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500)
 }
 
 const rowMatchesFilter = (row, filter) => {
@@ -266,6 +274,9 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
   const isRowEditable = (rowId) =>
     selectedRowId === rowId &&
     (actionMode === 'add' || (canEdit && actionMode === 'edit'))
+
+  const isPurchasedFieldEditable = (rowId, estado) =>
+    estado === 'comprado' && isRowEditable(rowId)
 
   const updateRowEstado = (rowId, estado) => {
     setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, estado } : row)))
@@ -401,6 +412,7 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
           placeholderText="dd/mm/yy"
           locale="es"
           portalId="root"
+          popperProps={{ strategy: 'fixed' }}
           showPopperArrow={false}
           calendarStartDay={1}
           ariaLabel="fecha de arribo"
@@ -557,6 +569,18 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
     setImageError('')
     setSelectedRowId(rowId)
     setPanelMinimized(false)
+  }
+
+  const handleRowSelect = (event, rowId) => {
+    const target = event.target instanceof Element ? event.target : event.target.parentElement
+    if (
+      target?.closest(
+        'input, select, textarea, button, label, .stock-control, .costo-control, .react-datepicker-wrapper'
+      )
+    ) {
+      return
+    }
+    handleSelectRow(rowId)
   }
 
   const handleSavePanel = () => {
@@ -737,17 +761,18 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
             </div>
           </div>
           <div className={`dashboard-body${panelMinimized ? ' panel-minimized' : ''}`}>
-          <div className="dashboard-grid">
+            <div className="dashboard-grid">
             <div className="dashboard-grid-scroll">
               <div className="dashboard-grid-header">
                 {GRID_HEADERS.map((label) => (
-                  <div key={label} className="dashboard-cell header">
+                  <div key={label} className={`dashboard-cell header${label === 'ID' ? ' number' : ''}`}>
                     {label}
                   </div>
                 ))}
               </div>
               {paginatedRows.map((row) => {
                 const editable = isRowEditable(row.id)
+                const purchasedFieldsEditable = isPurchasedFieldEditable(row.id, row.estado)
 
                 return (
                   <div
@@ -755,7 +780,8 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                     className={`dashboard-grid-row selectable${
                       selectedRowId === row.id ? ' row-selected' : ''
                     }${actionMode === 'remove' && selectedRowId === row.id ? ' row-remove' : ''}`}
-                    onClick={() => handleSelectRow(row.id)}
+                    onMouseDown={(event) => handleRowSelect(event, row.id)}
+                    onClick={(event) => handleRowSelect(event, row.id)}
                   >
                     <div className="dashboard-cell number">{row.id}</div>
                     {renderTextCell(row, COMPONENTE_FIELD_INDEX, 'Componente', editable)}
@@ -778,13 +804,18 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                       )}
                     </div>
                     {renderTextCell(row, MARCA_FIELD_INDEX, 'Marca Fabricante', editable)}
-                    {renderTextCell(row, COMERCIALIZADOR_FIELD_INDEX, 'Comercializador', editable)}
+                    {renderTextCell(
+                      row,
+                      COMERCIALIZADOR_FIELD_INDEX,
+                      'Comercializador',
+                      purchasedFieldsEditable
+                    )}
                     <div className="dashboard-cell stock-col">
                       {renderPzControl(row.id, getRowField(row, PZ_FIELD_INDEX), editable)}
                     </div>
                     {renderTextCell(row, GUIA_FIELD_INDEX, 'guia', editable)}
                     {renderImageCell(row, editable)}
-                    {renderFacturaCell(row, editable)}
+                    {renderFacturaCell(row, purchasedFieldsEditable)}
                     <div className="dashboard-cell">
                       {renderCostoControl(row.id, getRowField(row, COSTO_FIELD_INDEX), editable)}
                     </div>
@@ -807,8 +838,8 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                 </div>
               ))}
             </div>
-          </div>
-          <aside className={`dashboard-panel${panelMinimized ? ' minimized' : ''}`}>
+            </div>
+            <aside className={`dashboard-panel${panelMinimized ? ' minimized' : ''}`}>
             <div className="dashboard-panel-toolbar">
               {!panelMinimized && (
                 <div className="dashboard-panel-actions">
@@ -855,7 +886,22 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                   </div>
                   <div className="dashboard-panel-item">
                     <span>Comercializador</span>
-                    <strong>{getRowField(selectedRow, COMERCIALIZADOR_FIELD_INDEX) || '—'}</strong>
+                    {isPurchasedFieldEditable(selectedRow.id, selectedRow.estado) ? (
+                      <input
+                        type="text"
+                        value={getRowField(selectedRow, COMERCIALIZADOR_FIELD_INDEX)}
+                        onChange={(e) =>
+                          updateRowField(
+                            selectedRow.id,
+                            COMERCIALIZADOR_FIELD_INDEX,
+                            e.target.value
+                          )
+                        }
+                        aria-label="Comercializador"
+                      />
+                    ) : (
+                      <strong>{getRowField(selectedRow, COMERCIALIZADOR_FIELD_INDEX) || '—'}</strong>
+                    )}
                   </div>
                   <div className="dashboard-panel-item">
                     <span>pz</span>
@@ -923,26 +969,39 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                 </div>
                 <div className="dashboard-panel-image">
                   <span>Factura</span>
-                  <label className="dashboard-panel-image-box">
-                    {selectedFactura?.kind === 'jpg' && isImageData(selectedFactura.data) ? (
-                      <img src={selectedFactura.data} alt={`Factura ${selectedRow.id}`} />
-                    ) : selectedFactura ? (
-                      <span className="dashboard-panel-file">
-                        <strong>{selectedFactura.kind.toUpperCase()}</strong>
-                        <em>{selectedFactura.name}</em>
-                      </span>
-                    ) : (
-                      'Subir PDF, JPG o XML'
-                    )}
-                    <input
-                      type="file"
-                      accept={FACTURA_ACCEPT}
-                      onChange={(e) => {
-                        handleFacturaUpload(selectedRow.id, e.target.files?.[0])
-                        e.target.value = ''
-                      }}
-                    />
-                  </label>
+                  {isPurchasedFieldEditable(selectedRow.id, selectedRow.estado) ? (
+                    <label className="dashboard-panel-image-box">
+                      {selectedFactura?.kind === 'jpg' && isImageData(selectedFactura.data) ? (
+                        <img src={selectedFactura.data} alt={`Factura ${selectedRow.id}`} />
+                      ) : selectedFactura ? (
+                        <span className="dashboard-panel-file">
+                          <strong>{selectedFactura.kind.toUpperCase()}</strong>
+                          <em>{selectedFactura.name}</em>
+                        </span>
+                      ) : (
+                        'Subir PDF, JPG o XML'
+                      )}
+                      <input
+                        type="file"
+                        accept={FACTURA_ACCEPT}
+                        onChange={(e) => {
+                          handleFacturaUpload(selectedRow.id, e.target.files?.[0])
+                          e.target.value = ''
+                        }}
+                      />
+                    </label>
+                  ) : selectedFactura ? (
+                    <div className="dashboard-panel-image-box">
+                      {selectedFactura?.kind === 'jpg' && isImageData(selectedFactura.data) ? (
+                        <img src={selectedFactura.data} alt={`Factura ${selectedRow.id}`} />
+                      ) : (
+                        <span className="dashboard-panel-file">
+                          <strong>{selectedFactura.kind.toUpperCase()}</strong>
+                          <em>{selectedFactura.name}</em>
+                        </span>
+                      )}
+                    </div>
+                  ) : null}
                   {selectedFactura ? (
                     <a
                       className="dashboard-panel-file-link"
@@ -959,7 +1018,7 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
               <p className="dashboard-panel-empty">Selecciona una compra</p>
               )
             )}
-          </aside>
+            </aside>
           </div>
         </div>
         <nav className="subpage-nav" aria-label="Subpáginas">

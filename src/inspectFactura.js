@@ -17,10 +17,30 @@ const getKindFromName = (name = '') => {
 
 const getKindFromMime = (type = '') => {
   if (!type) return null
-  if (type === 'application/pdf') return 'pdf'
-  if (type === 'image/jpeg') return 'jpg'
-  if (type === 'text/xml' || type === 'application/xml') return 'xml'
+  const normalized = type.toLowerCase()
+  if (normalized === 'application/pdf') return 'pdf'
+  if (normalized === 'image/jpeg' || normalized === 'image/jpg' || normalized === 'image/pjpeg') {
+    return 'jpg'
+  }
+  if (
+    normalized === 'text/xml' ||
+    normalized === 'application/xml' ||
+    normalized === 'application/xhtml+xml'
+  ) {
+    return 'xml'
+  }
   return null
+}
+
+const hasXmlParseError = (doc) => {
+  if (!doc?.documentElement) return true
+  if (doc.getElementsByTagName('parsererror').length > 0) return true
+  return (
+    doc.getElementsByTagNameNS(
+      'http://www.mozilla.org/newlayout/xml/parsererror.xml',
+      'parsererror'
+    ).length > 0
+  )
 }
 
 const toDataUrl = (mime, bytes) => {
@@ -65,7 +85,7 @@ const inspectXml = (bytes) => {
   }
 
   const doc = new DOMParser().parseFromString(text, 'application/xml')
-  if (doc.querySelector('parsererror')) {
+  if (hasXmlParseError(doc)) {
     throw new Error('XML corrupto o no válido')
   }
 

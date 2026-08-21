@@ -8,11 +8,20 @@ body:has(.stock-page) #root {
 .stock-page {
   position: fixed;
   inset: 0;
+  color-scheme: light;
+}
+
+.stock-page::before {
+  content: '';
+  position: absolute;
+  inset: 0;
   background-image: url('/src/assets/background.jpg');
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
   filter: brightness(0.9);
+  z-index: -1;
+  pointer-events: none;
 }
 
 .stock-page .dashboard {
@@ -79,7 +88,9 @@ body:has(.stock-page) #root {
   min-height: 0;
   min-width: 0;
   overflow-x: auto;
-  overflow-y: scroll;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
   scrollbar-color: #C0B07D #f5f3ee;
 }
 
@@ -110,11 +121,15 @@ body:has(.stock-page) #root {
 .stock-page .dashboard-grid-header,
 .stock-page .dashboard-grid-row {
   display: grid;
-  grid-template-columns: minmax(3.1rem, 0.45fr) minmax(7rem, 1.1fr) minmax(7.25rem, 1fr) minmax(8rem, 1.3fr) minmax(7.5rem, 1fr) minmax(4.5rem, 0.65fr) minmax(6.5rem, 0.9fr);
-  gap: 0.35rem;
+  grid-template-columns: minmax(4.25rem, 0.5fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 0.65fr) minmax(0, 0.9fr);
+  grid-template-rows: minmax(2.35rem, auto);
+  column-gap: 0.35rem;
+  row-gap: 0;
   min-width: 54rem;
   width: 100%;
   box-sizing: border-box;
+  align-items: stretch;
+  padding: 0 0.15rem;
 }
 
 .stock-page .dashboard-grid-header {
@@ -123,8 +138,6 @@ body:has(.stock-page) #root {
   z-index: 2;
   background: #A9A9A9;
   border-radius: 8px;
-  gap: 0;
-  overflow: hidden;
 }
 
 .stock-page .dashboard-body.panel-minimized .dashboard-grid-scroll,
@@ -136,6 +149,8 @@ body:has(.stock-page) #root {
 .stock-page .dashboard-cell {
   border: none;
   border-radius: 0;
+  min-width: 0;
+  max-width: 100%;
   min-height: 2.35rem;
   padding: 0.35rem 0.4rem;
   box-sizing: border-box;
@@ -157,18 +172,28 @@ body:has(.stock-page) #root {
   font-size: 0.95rem;
   line-height: 1.2;
   text-align: center;
-  padding: 0.65rem 0.35rem;
+  padding: 0.65rem 0.4rem;
   color: #222120;
 }
 
 .stock-page .dashboard-cell.number {
   background: transparent;
+  justify-content: center;
+  padding: 0.35rem 0.4rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stock-page .dashboard-cell.header.number {
+  padding: 0.65rem 0.4rem;
 }
 
 .stock-page .dashboard-cell.estado-col {
   border: 2px solid #C0B07D;
   border-radius: 8px;
   background: #faf8f3;
+  overflow: visible;
 }
 
 .stock-page .dashboard-cell.estado-col.estado-inspeccion {
@@ -190,6 +215,11 @@ body:has(.stock-page) #root {
   background: rgba(81, 65, 65, 0.1);
 }
 
+.stock-page .dashboard-cell.estado-col.estado-almacenaje {
+  border-color: #7EC8EA;
+  background: rgb(126 200 234 / 22%);
+}
+
 .stock-page .dashboard-grid-row.row-selected .dashboard-cell.estado-col.estado-inspeccion,
 .stock-page .dashboard-grid-row.row-remove .dashboard-cell.estado-col.estado-inspeccion {
   border-color: #F6C94C;
@@ -208,6 +238,12 @@ body:has(.stock-page) #root {
 
 }
 
+.stock-page .dashboard-grid-row.row-selected .dashboard-cell.estado-col.estado-almacenaje,
+.stock-page .dashboard-grid-row.row-remove .dashboard-cell.estado-col.estado-almacenaje {
+  border-color: #7EC8EA;
+  background: rgb(126 200 234 / 22%);
+}
+
 .stock-page .dashboard-cell.imagen-col {
   background: transparent;
   padding: 0.25rem;
@@ -224,6 +260,13 @@ body:has(.stock-page) #root {
   cursor: pointer;
 }
 
+.stock-page .cell-image-upload {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .stock-page .cell-image-upload span {
   font-size: 0.7rem;
   color: #671223;
@@ -231,7 +274,19 @@ body:has(.stock-page) #root {
 
 .stock-page .cell-image-upload input,
 .stock-page .dashboard-panel-image-box input {
-  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 0;
+  display: block;
+  overflow: hidden;
 }
 
 .stock-page .cell-image-upload img,
@@ -258,6 +313,13 @@ body:has(.stock-page) #root {
 
 .stock-page .dashboard-cell select {
   cursor: pointer;
+  appearance: none;
+  -moz-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23671223' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.15rem center;
+  background-size: 0.7rem;
+  padding-right: 0.95rem;
 }
 
 .stock-page .stock-control {
@@ -292,6 +354,8 @@ body:has(.stock-page) #root {
 
 .stock-page .dashboard-grid-row.selectable {
   cursor: pointer;
+  position: relative;
+  z-index: 0;
 }
 
 .stock-page .dashboard-grid-row.selectable:hover .dashboard-cell:not(.estado-col) {
@@ -464,6 +528,10 @@ body:has(.stock-page) #root {
 
 .stock-page .dashboard-panel-estado.estado-cuarentena {
   color: #d4e02b;
+}
+
+.stock-page .dashboard-panel-estado.estado-almacenaje {
+  color: #4A9FD4;
 }
 
 .stock-page .dashboard-panel-image {

@@ -15,8 +15,11 @@ const getKindFromName = (name = '') => {
 }
 
 const getKindFromMime = (type = '') => {
-  if (type === 'image/png') return 'png'
-  if (type === 'image/jpeg') return 'jpeg'
+  const normalized = type.toLowerCase()
+  if (normalized === 'image/png') return 'png'
+  if (normalized === 'image/jpeg' || normalized === 'image/jpg' || normalized === 'image/pjpeg') {
+    return 'jpeg'
+  }
   return null
 }
 
@@ -40,6 +43,33 @@ const isValidPngStructure = (bytes) => {
   return new TextDecoder('latin1').decode(bytes.slice(12, 16)) === 'IHDR'
 }
 
+const decodeWithImageElement = (blob) =>
+  new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob)
+    const image = new Image()
+    image.onload = () => {
+      URL.revokeObjectURL(url)
+      resolve(image)
+    }
+    image.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('No se pudo leer la imagen'))
+    }
+    image.src = url
+  })
+
+const loadDecodedImage = async (blob) => {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      return await createImageBitmap(blob)
+    } catch {
+      // Firefox a veces rechaza JPEGs que sí decodifica Image()
+    }
+  }
+
+  return decodeWithImageElement(blob)
+}
+
 export const inspectAndSanitizeImage = async (file) => {
   if (!(file instanceof File) || file.size <= 0) {
     throw new Error('Archivo inválido')
@@ -56,7 +86,7 @@ export const inspectAndSanitizeImage = async (file) => {
     throw new Error('Solo se permiten PNG o JPG')
   }
 
-  if (file.type && !mimeKind) {
+  if (file.type && !mimeKind && file.type.toLowerCase() !== 'application/octet-stream') {
     throw new Error('Tipo de archivo no permitido')
   }
 
@@ -85,41 +115,35 @@ export const inspectAndSanitizeImage = async (file) => {
 
   const mime = magicKind === 'png' ? 'image/png' : 'image/jpeg'
   const blob = new Blob([bytes], { type: mime })
-  let bitmap
+  const image = await loadDecodedImage(blob)
 
   try {
-    bitmap = await createImageBitmap(blob)
-  } catch {
-    throw new Error('No se pudo leer la imagen')
+    if (image.width < 1 || image.height < 1) {
+      throw new Error('Imagen vacía')
+    }
+
+    if (image.width > MAX_IMAGE_EDGE || image.height > MAX_IMAGE_EDGE) {
+      throw new Error('La imagen es demasiado grande')
+    }
+
+    const canvas = document.createElement('canvas')
+    canvas.width = image.width
+    canvas.height = image.height
+    const context = canvas.getContext('2d')
+
+    if (!context) {
+      throw new Error('No se pudo inspeccionar la imagen')
+    }
+
+    context.drawImage(image, 0, 0)
+
+    const dataUrl = canvas.toDataURL(mime, 0.92)
+    if (!dataUrl.startsWith(`data:${mime};base64,`)) {
+      throw new Error('No se pudo sanitizar la imagen')
+    }
+
+    return dataUrl
+  } finally {
+    image.close?.()
   }
-
-  if (bitmap.width < 1 || bitmap.height < 1) {
-    bitmap.close()
-    throw new Error('Imagen vacía')
-  }
-
-  if (bitmap.width > MAX_IMAGE_EDGE || bitmap.height > MAX_IMAGE_EDGE) {
-    bitmap.close()
-    throw new Error('La imagen es demasiado grande')
-  }
-
-  const canvas = document.createElement('canvas')
-  canvas.width = bitmap.width
-  canvas.height = bitmap.height
-  const context = canvas.getContext('2d')
-
-  if (!context) {
-    bitmap.close()
-    throw new Error('No se pudo inspeccionar la imagen')
-  }
-
-  context.drawImage(bitmap, 0, 0)
-  bitmap.close()
-
-  const dataUrl = canvas.toDataURL(mime, 0.92)
-  if (!dataUrl.startsWith(`data:${mime};base64,`)) {
-    throw new Error('No se pudo sanitizar la imagen')
-  }
-
-  return dataUrl
 }

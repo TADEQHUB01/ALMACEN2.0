@@ -7,12 +7,16 @@
 .ordenes-page .dashboard-grid-header,
 .ordenes-page .dashboard-grid-row {
   grid-template-columns:
-    minmax(3.1rem, 0.45fr)
-    minmax(8rem, 1.4fr)
-    minmax(5.5rem, 0.75fr)
-    minmax(6rem, 0.8fr)
-    minmax(5.5rem, 0.75fr)
-    minmax(7rem, 0.95fr);
+    minmax(4.25rem, 0.5fr)
+    minmax(0, 1.4fr)
+    minmax(0, 0.75fr)
+    minmax(0, 0.8fr)
+    minmax(0, 0.75fr)
+    minmax(0, 0.95fr);
+  grid-template-rows: minmax(2.35rem, auto);
+  column-gap: 0.35rem;
+  row-gap: 0;
+  padding: 0 0.15rem;
 }
 
 .ordenes-page .dashboard-cell.stock-low {

@@ -17,6 +17,7 @@ body:has(.login-page) #root {
   background-position: center;
   background-repeat: no-repeat;
   filter: brightness(0.9);
+  color-scheme: light;
 }
 
 .login-page header {

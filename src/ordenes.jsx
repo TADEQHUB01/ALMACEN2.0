@@ -239,7 +239,7 @@ export default function Ordenes({ onLogout, onBack, onOpenStock }) {
               <div className="dashboard-grid-scroll">
                 <div className="dashboard-grid-header">
                   {GRID_HEADERS.map((label) => (
-                    <div key={label} className="dashboard-cell header">
+                    <div key={label} className={`dashboard-cell header${label === 'ID' ? ' number' : ''}`}>
                       {label}
                     </div>
                   ))}
