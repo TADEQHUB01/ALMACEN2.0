@@ -29,7 +29,7 @@ export const fetchComponentes = async () => request('', { method: 'GET' })
 
 export const saveComponentes = async (rows) =>
   request('', {
-    method: 'PUT',
+    method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(rows),
   })

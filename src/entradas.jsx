@@ -4,6 +4,7 @@ import loginIcon from './assets/login.svg'
 import lupaIcon from './assets/Lupasvg.svg'
 import { responsableOptions } from './responsables.js'
 import { ensureInternetDate, formatFechaHoy, stampMexico, useInternetMexicoTime } from './internetTime.js'
+import { NOTIF_TIPOS, postNotificacion } from './notificacionesApi.js'
 import './main1.css'
 import './entradas.css'
 
@@ -181,50 +182,78 @@ export default function Entradas({ onLogout, onBack }) {
     setPanelMinimized(false)
   }
 
+  const notifyMovimiento = (tipo, row, hora, fecha, movimiento) => {
+    void postNotificacion({
+      tipo,
+      titulo: movimiento === 'reingreso' ? 'Almacén — Reingreso' : undefined,
+      datos: {
+        id: row.id,
+        componente: getRowField(row, COMPONENTE_FIELD_INDEX),
+        responsable: getRowField(row, RESPONSABLE_FIELD_INDEX),
+        np: getRowField(row, N_P_FIELD_INDEX),
+        ns: getRowField(row, N_S_FIELD_INDEX),
+        hora,
+        fecha,
+        movimiento,
+      },
+    })
+  }
+
   const handleGenerarIngreso = async () => {
     const now = await ensureInternetDate()
     if (!now) return
     const { hora, fecha } = stampMexico(now)
-    updateSelected((row) => ({
-      ...row,
+    const row = rows.find((item) => item.id === selectedRowId)
+    if (!row) return
+    updateSelected((item) => ({
+      ...item,
       horaIngreso: hora,
       fechaIngreso: fecha,
     }))
+    notifyMovimiento(NOTIF_TIPOS.ENTRADA, row, hora, fecha, 'ingreso')
   }
 
   const handleGenerarSalida = async () => {
     const now = await ensureInternetDate()
     if (!now) return
     const { hora, fecha } = stampMexico(now)
-    updateSelected((row) => {
-      if (!hasValue(row.horaIngreso)) return row
+    const row = rows.find((item) => item.id === selectedRowId)
+    if (!row || !hasValue(row.horaIngreso)) return
+    updateSelected((item) => {
+      if (!hasValue(item.horaIngreso)) return item
       return {
-        ...row,
+        ...item,
         horaSalida: hora,
         fechaSalida: fecha,
       }
     })
+    notifyMovimiento(NOTIF_TIPOS.SALIDA, row, hora, fecha, 'salida')
   }
 
   const handleToggleReingreso = async () => {
     const now = await ensureInternetDate()
     if (!now) return
     const { hora, fecha } = stampMexico(now)
-    updateSelected((row) => {
-      if (!hasValue(row.horaSalida)) return row
-      if (hasValue(row.horaRegreso)) {
+    const row = rows.find((item) => item.id === selectedRowId)
+    if (!row || !hasValue(row.horaSalida)) return
+    let added = false
+    updateSelected((item) => {
+      if (!hasValue(item.horaSalida)) return item
+      if (hasValue(item.horaRegreso)) {
         return {
-          ...row,
+          ...item,
           horaRegreso: '',
           fechaRegreso: '',
         }
       }
+      added = true
       return {
-        ...row,
+        ...item,
         horaRegreso: hora,
         fechaRegreso: fecha,
       }
     })
+    if (added) notifyMovimiento(NOTIF_TIPOS.ENTRADA, row, hora, fecha, 'reingreso')
   }
 
   const handleSavePanel = () => {

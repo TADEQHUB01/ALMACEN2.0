@@ -10,6 +10,7 @@ import {
   piezaOrdenKey,
   samePiezaOrden,
 } from './almacenStorage.js'
+import { NOTIF_TIPOS, postNotificacion } from './notificacionesApi.js'
 import './main3.css'
 import './ordenes.css'
 
@@ -296,6 +297,23 @@ export default function Ordenes({ onLogout, onBack, onOpenStock }) {
     )
     const now = getSyncedDate() || new Date()
     const count = pushOrdenesToCompras(next, now)
+    if (count > 0) {
+      const ordenes = next
+        .filter((row) => parseStock(row.aPedir) > 0)
+        .map((row) => ({
+          id: row.id,
+          componente: row.componente,
+          fabricante: row.fabricante,
+          pz: row.aPedir,
+          aPedir: row.aPedir,
+          estado: row.bajo ? 'urgente' : 'pendeinte',
+        }))
+      void postNotificacion({
+        tipo: NOTIF_TIPOS.ORDENES_NUEVAS,
+        titulo: 'Almacén — Órdenes nuevas',
+        datos: { cantidad: count, ordenes },
+      })
+    }
     setGenerateLabel(count > 0 ? 'Generadas' : 'Sin piezas a pedir')
     window.setTimeout(() => setGenerateLabel('Generar órdenes'), 1500)
   }

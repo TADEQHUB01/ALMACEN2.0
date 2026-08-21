@@ -5,16 +5,42 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+
+from notificaciones import TIPOS, build_message, sanitize_datos, stamp_iso
+from whatsapp import is_configured, recipients, send_whatsapp
 
 PORT = 5001
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
 DB_PATH = DATA_DIR / "componentes.db"
 CSV_PATH = DATA_DIR / "componentes.csv"
+ENV_PATH = ROOT / ".env"
+LOG_PATH = DATA_DIR / "notificaciones.jsonl"
+
+
+def load_env(path: Path) -> None:
+    if not path.exists():
+        return
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key:
+            os.environ.setdefault(key, value)
+
+
+def append_notificacion(event: dict) -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    with LOG_PATH.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(event, ensure_ascii=False) + "\n")
 
 INITIAL_ROWS = [
     {
@@ -155,7 +181,7 @@ class Handler(BaseHTTPRequestHandler):
     def _cors(self) -> None:
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
 
     def _json(self, status: int, payload) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -183,6 +209,16 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/health":
             self._json(200, {"ok": True})
             return
+        if path == "/api/notificaciones/status":
+            self._json(
+                200,
+                {
+                    "ok": True,
+                    "configured": is_configured(),
+                    "recipients": len(recipients()),
+                },
+            )
+            return
         if path != "/api/componentes":
             self._json(404, {"error": "No encontrado"})
             return
@@ -193,6 +229,10 @@ class Handler(BaseHTTPRequestHandler):
             db.close()
 
     def do_POST(self) -> None:
+        path = urlparse(self.path).path.rstrip("/")
+        if path == "/api/notificaciones":
+            self._post_notificacion()
+            return
         self._save_all()
 
     def do_PUT(self) -> None:
@@ -220,6 +260,47 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             db.close()
 
+    def _post_notificacion(self) -> None:
+        try:
+            payload = self._read_json()
+        except json.JSONDecodeError:
+            self._json(400, {"error": "JSON inválido"})
+            return
+        if not isinstance(payload, dict):
+            self._json(400, {"error": "Se esperaba un objeto de notificación"})
+            return
+
+        tipo = str(payload.get("tipo") or "").strip()
+        if tipo not in TIPOS:
+            self._json(400, {"error": "Tipo de notificación no válido", "tipos": sorted(TIPOS)})
+            return
+
+        mensaje = build_message(payload)
+        record = {
+            "id": stamp_iso(),
+            "tipo": tipo,
+            "titulo": str(payload.get("titulo") or "")[:80],
+            "mensaje": mensaje,
+            "datos": sanitize_datos(payload.get("datos")),
+        }
+        try:
+            append_notificacion(record)
+        except OSError as error:
+            self._json(500, {"error": f"No se pudo guardar la notificación: {error}"})
+            return
+
+        delivery = send_whatsapp(mensaje)
+        self._json(
+            200,
+            {
+                "ok": True,
+                "queued": True,
+                "tipo": tipo,
+                "mensaje": mensaje,
+                **delivery,
+            },
+        )
+
     def do_DELETE(self) -> None:
         path = urlparse(self.path).path.rstrip("/")
         prefix = "/api/componentes/"
@@ -243,9 +324,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    load_env(ENV_PATH)
     seed_if_empty()
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     print(f"API componentes en http://127.0.0.1:{PORT}/api/componentes")
+    print(f"API notificaciones POST http://127.0.0.1:{PORT}/api/notificaciones")
+    print(f"WhatsApp Meta: {'listo' if is_configured() else 'pendiente (sin token)'}")
     server.serve_forever()
 
 
