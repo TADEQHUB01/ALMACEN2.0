@@ -108,6 +108,8 @@ const loadStoredRows = () => {
 
 const getRowField = (row, index) => row.fields?.[index] ?? ''
 
+const hasFacturaFile = (row) => Boolean(parseFactura(getRowField(row, FACTURA_FIELD_INDEX)))
+
 const getPiezaField = (row, index) => row?.fields?.[index] ?? ''
 
 const loadPiezas = () => {
@@ -153,23 +155,28 @@ const findPiezaIdForCompra = (piezas, compra) => {
   return match ? Number(match.id) : null
 }
 
-const buildCompraReporte = (compra, now) => ({
-  id: now.getTime(),
-  fecha: now.toISOString(),
-  texto: `Compra ${compra.id}${compra.estado ? ` · ${compra.estado}` : ''}`,
-  componente: getRowField(compra, COMPONENTE_FIELD_INDEX),
-  fabricante: getRowField(compra, MARCA_FIELD_INDEX),
-  estado: compra.estado ?? '',
-  horas: '',
-  responsable: '',
-  descripcion: compra.descripcion ?? '',
-  ns: '',
-  np: '',
-  imagen: '',
-  pz: getRowField(compra, PZ_FIELD_INDEX),
-  costo: getRowField(compra, COSTO_FIELD_INDEX),
-  origen: 'compra',
-})
+const buildCompraReporte = (compra, now) => {
+  const descripcion = String(compra.descripcion ?? '').trim()
+  const estado = compra.estado ?? ''
+  return {
+    id: now.getTime(),
+    fecha: now.toISOString(),
+    texto: descripcion || `Compra ${compra.id}${estado ? ` · ${estado}` : ''}`,
+    componente: getRowField(compra, COMPONENTE_FIELD_INDEX),
+    fabricante: getRowField(compra, MARCA_FIELD_INDEX),
+    estado,
+    horas: '',
+    responsable: '',
+    descripcion,
+    ns: '',
+    np: '',
+    imagen: '',
+    pz: getRowField(compra, PZ_FIELD_INDEX),
+    costo: getRowField(compra, COSTO_FIELD_INDEX),
+    fechaArribo: getRowField(compra, FECHA_ARRIBO_FIELD_INDEX),
+    origen: 'compra',
+  }
+}
 
 const appendAntecedenteToPieza = (compra, now) => {
   const piezas = loadPiezas()
@@ -186,18 +193,20 @@ const appendAntecedenteToPieza = (compra, now) => {
         {
           id: now.getTime(),
           fecha: now.toISOString(),
-          texto: `Compra ${compra.id}${compra.estado ? ` · ${compra.estado}` : ''}${
-            getRowField(compra, PZ_FIELD_INDEX) ? ` · ${getRowField(compra, PZ_FIELD_INDEX)} pz` : ''
-          }`,
+          texto: String(compra.descripcion ?? '').trim() ||
+            `Compra ${compra.id}${compra.estado ? ` · ${compra.estado}` : ''}${
+              getRowField(compra, PZ_FIELD_INDEX) ? ` · ${getRowField(compra, PZ_FIELD_INDEX)} pz` : ''
+            }`,
           componente: getPiezaField(row, PIEZA_COMPONENTE_INDEX),
           fabricante: getPiezaField(row, PIEZA_FABRICANTE_INDEX),
           estado: row.estado ?? '',
           horas: getPiezaField(row, PIEZA_HORAS_INDEX),
           responsable: getPiezaField(row, PIEZA_RESPONSABLE_INDEX),
-          descripcion: compra.descripcion || row.descripcion || '',
+          descripcion: String(compra.descripcion ?? '').trim() || row.descripcion || '',
           ns: getPiezaField(row, PIEZA_NS_INDEX),
           np: getPiezaField(row, PIEZA_NP_INDEX),
           imagen: getPiezaField(row, PIEZA_IMAGE_INDEX),
+          fechaArribo: getRowField(compra, FECHA_ARRIBO_FIELD_INDEX),
           origen: 'compra',
         },
         ...reportes,
@@ -360,6 +369,7 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
   const [fabricanteOtherRowId, setFabricanteOtherRowId] = useState(null)
   const [fabricanteOtherText, setFabricanteOtherText] = useState('')
   const [pendingEstado, setPendingEstado] = useState({})
+  const [pendingFechaArribo, setPendingFechaArribo] = useState({})
   const menuRef = useRef(null)
   const filterRef = useRef(null)
   const skipFilterPageResetRef = useRef(false)
@@ -390,22 +400,42 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
 
   const estadoOf = (row) => pendingEstado[row.id] ?? row.estado
 
+  const fechaOf = (row) =>
+    Object.prototype.hasOwnProperty.call(pendingFechaArribo, row.id)
+      ? pendingFechaArribo[row.id]
+      : getRowField(row, FECHA_ARRIBO_FIELD_INDEX)
+
+  const canChangeEstado = (row) =>
+    hasFacturaFile(row) && Boolean(String(fechaOf(row) ?? '').trim())
+
   const updateRowEstado = (rowId, estado) => {
+    const row = rows.find((item) => item.id === rowId)
+    if (!row || !canChangeEstado(row)) return
     setPendingEstado((prev) => ({ ...prev, [rowId]: estado }))
   }
 
-  const applyPendingEstado = (list) => {
+  const updateRowFechaArribo = (rowId, fecha) => {
+    setPendingFechaArribo((prev) => ({ ...prev, [rowId]: fecha }))
+  }
+
+  const applyPendingChanges = (list) => {
     const stamp = (getSyncedDate() || new Date()).toISOString()
     return list.map((row) => {
+      let next = row
+      if (Object.prototype.hasOwnProperty.call(pendingFechaArribo, row.id)) {
+        const fields = [...(row.fields ?? [])]
+        fields[FECHA_ARRIBO_FIELD_INDEX] = pendingFechaArribo[row.id]
+        next = { ...next, fields }
+      }
       const estado = pendingEstado[row.id]
-      if (!estado || estado === row.estado) return row
+      if (!estado || estado === next.estado || !canChangeEstado(next)) return next
       const urgenteDesde =
         estado === 'urgente'
-          ? row.estado === 'urgente' && row.urgenteDesde
-            ? row.urgenteDesde
+          ? next.estado === 'urgente' && next.urgenteDesde
+            ? next.urgenteDesde
             : stamp
           : ''
-      return { ...row, estado, urgenteDesde }
+      return { ...next, estado, urgenteDesde }
     })
   }
 
@@ -530,7 +560,7 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
         <DatePicker
           selected={parseArrivalDate(value)}
           onChange={(date) =>
-            updateRowField(rowId, FECHA_ARRIBO_FIELD_INDEX, date ? format(date, DATE_FORMAT) : '')
+            updateRowFechaArribo(rowId, date ? format(date, DATE_FORMAT) : '')
           }
           onChangeRaw={(event) => {
             event.target.value = maskArrivalDate(event.target.value)
@@ -688,6 +718,7 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
   const handleEditClick = () => {
     if (actionMode === 'edit') {
       setPendingEstado({})
+      setPendingFechaArribo({})
       setActionMode(null)
       setSelectedRowId(null)
       setFabricanteOtherRowId(null)
@@ -739,7 +770,7 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
 
   const handleSavePanel = async () => {
     const now = (await ensureInternetDate()) || new Date()
-    const committed = applyPendingEstado(rows)
+    const committed = applyPendingChanges(rows)
     const targetId = selectedRow?.id
     const target = committed.find((row) => row.id === targetId) ?? null
     const nextRows = target
@@ -756,6 +787,7 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
     localStorage.setItem(COMPRAS_STORAGE_KEY, JSON.stringify(nextRows))
     setRows(nextRows)
     setPendingEstado({})
+    setPendingFechaArribo({})
     setActionMode(null)
     if (target) appendAntecedenteToPieza(target, now)
     setSaveLabel('Guardado')
@@ -764,6 +796,8 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
 
   const handleAddPiece = () => {
     if (actionMode === 'add') {
+      setPendingEstado({})
+      setPendingFechaArribo({})
       setActionMode(null)
       setSelectedRowId(null)
       return
@@ -793,6 +827,7 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
   useEffect(() => {
     const reloadCompras = () => {
       setPendingEstado({})
+      setPendingFechaArribo({})
       setRows(loadStoredRows())
     }
     window.addEventListener('almacen2-compras-updated', reloadCompras)
@@ -977,7 +1012,7 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                     <div className="dashboard-cell number">{row.id}</div>
                     {renderTextCell(row, COMPONENTE_FIELD_INDEX, 'Componente', editable)}
                     <div className={`dashboard-cell estado-col${getEstadoClass(displayEstado)}`}>
-                      {editable ? (
+                      {editable && canChangeEstado(row) ? (
                         <select
                           value={displayEstado || ESTADOS[0]}
                           onChange={(e) => updateRowEstado(row.id, e.target.value)}
@@ -1011,12 +1046,12 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                       {renderPzControl(row.id, getRowField(row, PZ_FIELD_INDEX), editable)}
                     </div>
                     {renderTextCell(row, GUIA_FIELD_INDEX, 'guia', editable)}
-                    {renderFacturaCell(row, purchasedFieldsEditable)}
+                    {renderFacturaCell(row, editable)}
                     <div className="dashboard-cell">
                       {renderCostoControl(row.id, getRowField(row, COSTO_FIELD_INDEX), editable)}
                     </div>
                     <div className="dashboard-cell">
-                      {renderFechaArribo(row.id, getRowField(row, FECHA_ARRIBO_FIELD_INDEX), editable)}
+                      {renderFechaArribo(row.id, fechaOf(row), editable)}
                     </div>
                   </div>
                 )
@@ -1084,6 +1119,14 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                       <em className="dashboard-panel-urgente-desde">
                         Se aplica al guardar
                       </em>
+                    ) : isRowEditable(selectedRow.id) && !canChangeEstado(selectedRow) ? (
+                      <em className="dashboard-panel-urgente-desde">
+                        {!hasFacturaFile(selectedRow) && !String(fechaOf(selectedRow) ?? '').trim()
+                          ? 'Sube PDF, JPG o XML y confirma la fecha de arribo para cambiar el estado'
+                          : !hasFacturaFile(selectedRow)
+                            ? 'Sube PDF, JPG o XML para cambiar el estado'
+                            : 'Confirma la fecha de arribo para cambiar el estado'}
+                      </em>
                     ) : null}
                   </div>
                   <div className="dashboard-panel-item">
@@ -1140,14 +1183,16 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                   <div className="dashboard-panel-item">
                     <span>fecha de arribo</span>
                     {isRowEditable(selectedRow.id) ? (
-                      renderFechaArribo(
-                        selectedRow.id,
-                        getRowField(selectedRow, FECHA_ARRIBO_FIELD_INDEX),
-                        true
-                      )
+                      renderFechaArribo(selectedRow.id, fechaOf(selectedRow), true)
                     ) : (
-                      <strong>{getRowField(selectedRow, FECHA_ARRIBO_FIELD_INDEX) || '—'}</strong>
+                      <strong>{fechaOf(selectedRow) || '—'}</strong>
                     )}
+                    {isRowEditable(selectedRow.id) &&
+                    Object.prototype.hasOwnProperty.call(pendingFechaArribo, selectedRow.id) &&
+                    pendingFechaArribo[selectedRow.id] !==
+                      getRowField(selectedRow, FECHA_ARRIBO_FIELD_INDEX) ? (
+                      <em className="dashboard-panel-urgente-desde">Se aplica al guardar</em>
+                    ) : null}
                   </div>
                 </div>
                 <div className="dashboard-panel-description">
@@ -1178,10 +1223,13 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                           {(selectedRow.reportes ?? []).map((reporte) => (
                             <li key={reporte.id}>
                               <strong>{formatMexicoStamp(reporte.fecha)}</strong>
-                              {reporte.texto ? <em>{reporte.texto}</em> : null}
+                              {reporte.descripcion || reporte.texto ? (
+                                <em>{reporte.descripcion || reporte.texto}</em>
+                              ) : null}
                               <span>
                                 {reporte.estado || '—'}
                                 {reporte.pz ? ` · ${reporte.pz} pz` : ''}
+                                {reporte.fechaArribo ? ` · arribo ${reporte.fechaArribo}` : ''}
                               </span>
                             </li>
                           ))}
@@ -1192,7 +1240,7 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                 </div>
                 <div className="dashboard-panel-image">
                   <span>Factura</span>
-                  {isPurchasedFieldEditable(selectedRow.id, selectedRow.estado) ? (
+                  {isRowEditable(selectedRow.id) ? (
                     <label className="dashboard-panel-image-box">
                       {selectedFactura?.kind === 'jpg' && isImageData(selectedFactura.data) ? (
                         <img src={selectedFactura.data} alt={`Factura ${selectedRow.id}`} />
