@@ -2,13 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import gobiernoLogo from './assets/GOBIERNO.jpg'
 import loginIcon from './assets/login.svg'
 import lupaIcon from './assets/Lupasvg.svg'
-import { formatFechaHoy, stampMexico, ensureInternetDate, useInternetMexicoTime } from './internetTime.js'
+import { formatFechaHoy, stampMexico, getSyncedDate, useInternetMexicoTime } from './internetTime.js'
+import {
+  COMPRAS_STORAGE_KEY,
+  PEDIR_STORAGE_KEY,
+  PIEZAS_STORAGE_KEY,
+  piezaOrdenKey,
+  samePiezaOrden,
+} from './almacenStorage.js'
 import './main3.css'
 import './ordenes.css'
 
-const PIEZAS_STORAGE_KEY = 'almacen2-piezas'
-const PEDIR_STORAGE_KEY = 'almacen2-ordenes-pedir'
-const COMPRAS_STORAGE_KEY = 'almacen2-compras'
 const COMPONENTE_FIELD_INDEX = 1
 const STOCK_FIELD_INDEX = 3
 const NP_FIELD_INDEX = 7
@@ -85,7 +89,7 @@ const isPlaceholderCompra = (row) => {
 
 const pushOrdenesToCompras = (ordenes, now = new Date()) => {
   const toBuy = ordenes.filter((row) => parseStock(row.aPedir) > 0)
-  if (toBuy.length === 0) return
+  if (toBuy.length === 0) return 0
 
   const compras = loadCompras().filter((row) => !isPlaceholderCompra(row))
   const pendingLike = (estado) => estado === 'pendeinte' || estado === 'urgente'
@@ -94,18 +98,22 @@ const pushOrdenesToCompras = (ordenes, now = new Date()) => {
 
   toBuy.forEach((orden) => {
     const estado = orden.bajo ? 'urgente' : 'pendeinte'
+    const piezaId = Number(orden.id)
+    const ordenKey = piezaOrdenKey(piezaId)
     const fields = padCompraFields()
     fields[COMPRAS_COMPONENTE_INDEX] = orden.componente || ''
     fields[COMPRAS_MARCA_INDEX] = orden.fabricante || ''
     fields[COMPRAS_PZ_INDEX] = String(orden.aPedir)
 
     const existing = compras.find(
-      (row) => row.piezaId === orden.id && pendingLike(row.estado)
+      (row) => samePiezaOrden(row, piezaId) && pendingLike(row.estado)
     )
 
     if (existing) {
       const keepStamp = existing.estado === 'urgente' ? existing.urgenteDesde : ''
       existing.estado = estado
+      existing.piezaId = piezaId
+      existing.ordenKey = ordenKey
       existing.urgenteDesde = estado === 'urgente' ? keepStamp || stampIso : ''
       existing.fields = fields.map((value, index) =>
         index === COMPRAS_COMPONENTE_INDEX ||
@@ -120,15 +128,19 @@ const pushOrdenesToCompras = (ordenes, now = new Date()) => {
     nextId += 1
     compras.push({
       id: nextId,
-      piezaId: orden.id,
+      piezaId,
+      ordenKey,
       estado,
       urgenteDesde: estado === 'urgente' ? stampIso : '',
       descripcion: '',
+      reportes: [],
       fields,
     })
   })
 
   localStorage.setItem(COMPRAS_STORAGE_KEY, JSON.stringify(compras))
+  window.dispatchEvent(new Event('almacen2-compras-updated'))
+  return toBuy.length
 }
 
 const loadPiezas = () => {
@@ -137,10 +149,15 @@ const loadPiezas = () => {
     if (!raw) return INITIAL_PIEZAS
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_PIEZAS
-    return parsed.map((row) => ({
-      ...row,
-      minStock: Number.isFinite(Number(row.minStock)) ? Number(row.minStock) : 0,
-    }))
+    return parsed.map((row) => {
+      const fields = Array.isArray(row.fields) ? [...row.fields] : []
+      while (fields.length < 9) fields.push('')
+      return {
+        ...row,
+        fields,
+        minStock: Number.isFinite(Number(row.minStock)) ? Number(row.minStock) : 0,
+      }
+    })
   } catch {
     return INITIAL_PIEZAS
   }
@@ -153,7 +170,8 @@ const toOrden = (row, pedirMap = {}) => {
   const stock = getStockValue(row)
   const bajo = isStockLow(row, stock)
   const saved = pedirMap[String(row.id)]
-  const aPedir = Number.isFinite(saved) ? saved : suggestedPedir(bajo, minStock, stock)
+  const suggested = suggestedPedir(bajo, minStock, stock)
+  const aPedir = saved > 0 ? saved : suggested
 
   return {
     id: row.id,
@@ -262,12 +280,24 @@ export default function Ordenes({ onLogout, onBack, onOpenStock }) {
     return next
   }
 
-  const handleGenerate = async () => {
-    const next = refreshOrdenes()
-    const now = (await ensureInternetDate()) || new Date()
-    pushOrdenesToCompras(next, now)
-    setGenerateLabel('Generadas')
-    window.setTimeout(() => setGenerateLabel('Generar órdenes'), 1200)
+  const handleGenerate = () => {
+    const typedQty = Object.fromEntries(
+      rows.map((row) => [String(row.id), parseStock(row.aPedir)])
+    )
+    const next = generateOrdenes().map((row) => {
+      const typed = typedQty[String(row.id)]
+      const qty = typed > 0 ? typed : suggestedPedir(row.bajo, row.minStock, row.stock)
+      return { ...row, aPedir: qty }
+    })
+    persistPedirMap(Object.fromEntries(next.map((row) => [String(row.id), row.aPedir])))
+    setRows(next)
+    setSelectedRowId((current) =>
+      current != null && next.some((row) => row.id === current) ? current : null
+    )
+    const now = getSyncedDate() || new Date()
+    const count = pushOrdenesToCompras(next, now)
+    setGenerateLabel(count > 0 ? 'Generadas' : 'Sin piezas a pedir')
+    window.setTimeout(() => setGenerateLabel('Generar órdenes'), 1500)
   }
 
   const setAPedirValue = (rowId, raw) => {
@@ -297,7 +327,7 @@ export default function Ordenes({ onLogout, onBack, onOpenStock }) {
       <input
         type="text"
         inputMode="numeric"
-        value={current ? String(current) : ''}
+        value={String(current || 0)}
         onChange={(e) => setAPedirValue(rowId, e.target.value)}
         aria-label="Piezas a pedir"
         placeholder="0"

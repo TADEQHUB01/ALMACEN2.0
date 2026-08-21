@@ -9,6 +9,11 @@ import { inspectAndSanitizeFactura } from './inspectFactura.js'
 import { addFabricante, fabricanteOptions } from './fabricantes.js'
 import { ensureInternetDate, formatMexicoStamp, getSyncedDate } from './internetTime.js'
 import { saveComponentes } from './componentesApi.js'
+import {
+  COMPRAS_STORAGE_KEY,
+  PIEZAS_STORAGE_KEY,
+  samePiezaOrden,
+} from './almacenStorage.js'
 import 'react-datepicker/dist/react-datepicker.css'
 import './main3.css'
 
@@ -41,8 +46,6 @@ const FECHA_ARRIBO_FIELD_INDEX = 8
 const ROWS_PER_PAGE = 16
 const ESTADOS = ['comprado', 'pendeinte', 'urgente']
 const FACTURA_ACCEPT = 'application/pdf,image/jpeg,application/xml,text/xml,.pdf,.jpg,.jpeg,.xml'
-const STORAGE_KEY = 'almacen2-compras'
-const PIEZAS_STORAGE_KEY = 'almacen2-piezas'
 const PIEZAS_SAVED_AT_KEY = 'almacen2-piezas-at'
 const PIEZAS_SYNC_AT_KEY = 'almacen2-piezas-sync'
 const PIEZA_COMPONENTE_INDEX = 1
@@ -89,7 +92,7 @@ const padFields = (fields = []) =>
 
 const loadStoredRows = () => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(COMPRAS_STORAGE_KEY)
     if (!raw) return INITIAL_ROWS
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_ROWS
@@ -126,10 +129,8 @@ const persistPiezas = (rows, synced = false) => {
 }
 
 const findPiezaIdForCompra = (piezas, compra) => {
-  if (compra.piezaId != null) {
-    const byId = piezas.find((row) => Number(row.id) === Number(compra.piezaId))
-    if (byId) return Number(byId.id)
-  }
+  const linked = piezas.find((row) => samePiezaOrden(compra, row.id))
+  if (linked) return Number(linked.id)
 
   const componente = String(getRowField(compra, COMPONENTE_FIELD_INDEX) ?? '')
     .trim()
@@ -358,6 +359,7 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
   const [historyOpen, setHistoryOpen] = useState(false)
   const [fabricanteOtherRowId, setFabricanteOtherRowId] = useState(null)
   const [fabricanteOtherText, setFabricanteOtherText] = useState('')
+  const [pendingEstado, setPendingEstado] = useState({})
   const menuRef = useRef(null)
   const filterRef = useRef(null)
   const skipFilterPageResetRef = useRef(false)
@@ -386,20 +388,25 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
   const isPurchasedFieldEditable = (rowId, estado) =>
     estado === 'comprado' && isRowEditable(rowId)
 
+  const estadoOf = (row) => pendingEstado[row.id] ?? row.estado
+
   const updateRowEstado = (rowId, estado) => {
+    setPendingEstado((prev) => ({ ...prev, [rowId]: estado }))
+  }
+
+  const applyPendingEstado = (list) => {
     const stamp = (getSyncedDate() || new Date()).toISOString()
-    setRows((prev) =>
-      prev.map((row) => {
-        if (row.id !== rowId) return row
-        const urgenteDesde =
-          estado === 'urgente'
-            ? row.estado === 'urgente' && row.urgenteDesde
-              ? row.urgenteDesde
-              : stamp
-            : ''
-        return { ...row, estado, urgenteDesde }
-      })
-    )
+    return list.map((row) => {
+      const estado = pendingEstado[row.id]
+      if (!estado || estado === row.estado) return row
+      const urgenteDesde =
+        estado === 'urgente'
+          ? row.estado === 'urgente' && row.urgenteDesde
+            ? row.urgenteDesde
+            : stamp
+          : ''
+      return { ...row, estado, urgenteDesde }
+    })
   }
 
   const updateRowDescripcion = (rowId, descripcion) => {
@@ -680,6 +687,7 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
 
   const handleEditClick = () => {
     if (actionMode === 'edit') {
+      setPendingEstado({})
       setActionMode(null)
       setSelectedRowId(null)
       setFabricanteOtherRowId(null)
@@ -731,9 +739,11 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
 
   const handleSavePanel = async () => {
     const now = (await ensureInternetDate()) || new Date()
-    const target = selectedRow
+    const committed = applyPendingEstado(rows)
+    const targetId = selectedRow?.id
+    const target = committed.find((row) => row.id === targetId) ?? null
     const nextRows = target
-      ? rows.map((row) => {
+      ? committed.map((row) => {
           if (row.id !== target.id) return row
           const reportes = Array.isArray(row.reportes) ? row.reportes : []
           return {
@@ -741,10 +751,11 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
             reportes: [buildCompraReporte(row, now), ...reportes],
           }
         })
-      : rows
+      : committed
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(nextRows))
+    localStorage.setItem(COMPRAS_STORAGE_KEY, JSON.stringify(nextRows))
     setRows(nextRows)
+    setPendingEstado({})
     setActionMode(null)
     if (target) appendAntecedenteToPieza(target, now)
     setSaveLabel('Guardado')
@@ -778,6 +789,23 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
     setActionMode('add')
     setSelectedRowId(nextId)
   }
+
+  useEffect(() => {
+    const reloadCompras = () => {
+      setPendingEstado({})
+      setRows(loadStoredRows())
+    }
+    window.addEventListener('almacen2-compras-updated', reloadCompras)
+    const onStorage = (event) => {
+      if (event.key && event.key !== COMPRAS_STORAGE_KEY) return
+      reloadCompras()
+    }
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener('almacen2-compras-updated', reloadCompras)
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [])
 
   useEffect(() => {
     if (activePage > totalPages) {
@@ -934,6 +962,7 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
               </div>
               {paginatedRows.map((row) => {
                 const editable = isRowEditable(row.id)
+                const displayEstado = estadoOf(row)
                 const purchasedFieldsEditable = isPurchasedFieldEditable(row.id, row.estado)
 
                 return (
@@ -947,10 +976,10 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                   >
                     <div className="dashboard-cell number">{row.id}</div>
                     {renderTextCell(row, COMPONENTE_FIELD_INDEX, 'Componente', editable)}
-                    <div className={`dashboard-cell estado-col${getEstadoClass(row.estado)}`}>
+                    <div className={`dashboard-cell estado-col${getEstadoClass(displayEstado)}`}>
                       {editable ? (
                         <select
-                          value={row.estado || ESTADOS[0]}
+                          value={displayEstado || ESTADOS[0]}
                           onChange={(e) => updateRowEstado(row.id, e.target.value)}
                           onClick={(e) => e.stopPropagation()}
                           aria-label="Estado"
@@ -1043,12 +1072,17 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                   </div>
                   <div className="dashboard-panel-item">
                     <span>Estado</span>
-                    <strong className={`dashboard-panel-estado${getEstadoClass(selectedRow.estado)}`}>
-                      {selectedRow.estado || '—'}
+                    <strong className={`dashboard-panel-estado${getEstadoClass(estadoOf(selectedRow))}`}>
+                      {estadoOf(selectedRow) || '—'}
                     </strong>
                     {selectedRow.estado === 'urgente' ? (
                       <em className="dashboard-panel-urgente-desde">
                         desde {formatMexicoStamp(selectedRow.urgenteDesde) || '—'}
+                      </em>
+                    ) : pendingEstado[selectedRow.id] &&
+                      pendingEstado[selectedRow.id] !== selectedRow.estado ? (
+                      <em className="dashboard-panel-urgente-desde">
+                        Se aplica al guardar
                       </em>
                     ) : null}
                   </div>
