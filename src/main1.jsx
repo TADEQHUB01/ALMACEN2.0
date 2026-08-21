@@ -13,6 +13,7 @@ import { responsableOptions } from './responsables.js'
 import { addFabricante, fabricanteOptions, getFabricantes } from './fabricantes.js'
 import { addNombreComponente, componenteOptions } from './nombresComponentes.js'
 import { deleteComponente, fetchComponentes, saveComponentes } from './componentesApi.js'
+import { NOTIF_TIPOS, postNotificacion } from './notificacionesApi.js'
 import './main1.css'
 
 const GRID_HEADERS = ['ID', 'Componente', 'Fabricante', 'Estado', 'Horas totales', 'Responsable de Mantenimiento', 'Stock', 'N/P', 'N/S', 'Imagen']
@@ -682,6 +683,7 @@ export default function Main1({
       }
 
       const removedId = selectedRowId
+      const removed = rows.find((row) => row.id === removedId)
       const nextRows = rows.filter((row) => row.id !== removedId)
 
       try {
@@ -697,6 +699,20 @@ export default function Main1({
       void saveComponentes(nextRows)
         .then((saved) => persistLocal(normalizeRows(saved), true))
         .catch(() => {})
+      if (removed) {
+        void postNotificacion({
+          tipo: NOTIF_TIPOS.PIEZA_BORRADA,
+          titulo: 'Almacén — Pieza borrada',
+          datos: {
+            id: removed.id,
+            componente: getRowField(removed, COMPONENTE_FIELD_INDEX),
+            fabricante: getRowField(removed, FABRICANTE_FIELD_INDEX),
+            estado: removed.estado ?? '',
+            np: getRowField(removed, NP_FIELD_INDEX),
+            ns: getRowField(removed, NS_FIELD_INDEX),
+          },
+        })
+      }
       return
     }
 
@@ -742,6 +758,21 @@ export default function Main1({
   const handleAddPiece = () => {
     if (!canAddPiezas) return
     if (actionMode === 'add') {
+      const added = rows.find((row) => row.id === selectedRowId)
+      if (added) {
+        void postNotificacion({
+          tipo: NOTIF_TIPOS.PIEZA_NUEVA,
+          titulo: 'Almacén — Pieza nueva',
+          datos: {
+            id: added.id,
+            componente: getRowField(added, COMPONENTE_FIELD_INDEX),
+            fabricante: getRowField(added, FABRICANTE_FIELD_INDEX),
+            estado: added.estado ?? '',
+            stock: getRowField(added, STOCK_FIELD_INDEX),
+            np: getRowField(added, NP_FIELD_INDEX),
+          },
+        })
+      }
       setActionMode(null)
       setSelectedRowId(null)
       return
