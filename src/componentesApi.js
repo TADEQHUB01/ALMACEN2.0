@@ -1,4 +1,4 @@
-const API_URL = 'http://127.0.0.1:5001/api/componentes'
+const API_PATHS = ['/api/componentes', 'http://127.0.0.1:5001/api/componentes']
 
 const parseResponse = async (response) => {
   const payload = await response.json().catch(() => null)
@@ -9,21 +9,29 @@ const parseResponse = async (response) => {
   return payload
 }
 
-export const fetchComponentes = async () => {
-  const response = await fetch(API_URL)
-  return parseResponse(response)
+const request = async (extra, options) => {
+  let lastError = new Error('No se pudo hablar con la base de datos')
+
+  for (const base of API_PATHS) {
+    const url = extra ? `${base.replace(/\/$/, '')}/${extra}` : base
+    try {
+      const response = await fetch(url, options)
+      return await parseResponse(response)
+    } catch (error) {
+      lastError = error instanceof Error ? error : lastError
+    }
+  }
+
+  throw lastError
 }
 
-export const saveComponentes = async (rows) => {
-  const response = await fetch(API_URL, {
+export const fetchComponentes = async () => request('', { method: 'GET' })
+
+export const saveComponentes = async (rows) =>
+  request('', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(rows),
   })
-  return parseResponse(response)
-}
 
-export const deleteComponente = async (rowId) => {
-  const response = await fetch(`${API_URL}/${rowId}`, { method: 'DELETE' })
-  return parseResponse(response)
-}
+export const deleteComponente = async (rowId) => request(String(rowId), { method: 'DELETE' })

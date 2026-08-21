@@ -106,13 +106,16 @@ def replace_rows(db: sqlite3.Connection, rows: list[dict]) -> list[dict]:
         if not isinstance(row, dict):
             continue
         row_id = int(row.get("id"))
+        fields = list(row.get("fields") or [])
+        if len(fields) < 9:
+            fields.extend([""] * (9 - len(fields)))
         payload = {
             "id": row_id,
             "estado": row.get("estado") or "",
             "descripcion": row.get("descripcion") or "",
             "minStock": row.get("minStock") if row.get("minStock") is not None else 0,
             "reportes": row.get("reportes") if isinstance(row.get("reportes"), list) else [],
-            "fields": list(row.get("fields") or []),
+            "fields": fields,
         }
         normalized.append(payload)
 

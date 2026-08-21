@@ -31,6 +31,8 @@ const ROWS_PER_PAGE = 16
 const ESTADOS = ['Cuarentena', 'Inspección', 'Uso', 'Crítico', 'Almacenaje'] // estados de la pieza
 const IMAGE_ACCEPT = 'image/png,image/jpeg,.png,.jpg,.jpeg'
 const STORAGE_KEY = 'almacen2-piezas'
+const SAVED_AT_KEY = 'almacen2-piezas-at'
+const SYNC_AT_KEY = 'almacen2-piezas-sync'
 const OTHER_FABRICANTE_VALUE = '__otra__'
 const OTHER_COMPONENTE_VALUE = '__otro_componente__'
 
@@ -103,9 +105,16 @@ const loadStoredRows = () => {
   }
 }
 
-const persistLocal = (rows) => {
+const persistLocal = (rows, synced = false) => {
+  const stamp = Date.now()
   localStorage.setItem(STORAGE_KEY, JSON.stringify(rows))
+  localStorage.setItem(SAVED_AT_KEY, String(stamp))
+  if (synced) localStorage.setItem(SYNC_AT_KEY, String(stamp))
 }
+
+const hasUnsyncedLocal = () =>
+  Number(localStorage.getItem(SAVED_AT_KEY) || 0) >
+  Number(localStorage.getItem(SYNC_AT_KEY) || 0)
 
 const getRowField = (row, index) => row.fields?.[index] ?? ''
 
@@ -686,6 +695,8 @@ export default function Main1({
       setActionMode(null)
       setSelectedRowId(null)
       void saveComponentes(nextRows)
+        .then((saved) => persistLocal(normalizeRows(saved), true))
+        .catch(() => {})
       return
     }
 
@@ -714,15 +725,16 @@ export default function Main1({
   }
 
   const handleSavePanel = async () => {
+    persistLocal(rows)
+    setActionMode(null)
     try {
       const saved = await saveComponentes(rows)
       const nextRows = normalizeRows(saved)
-      persistLocal(nextRows)
+      persistLocal(nextRows, true)
       setRows(nextRows)
-      setActionMode(null)
       setSaveLabel('Guardado')
     } catch {
-      setSaveLabel('Error al guardar')
+      setSaveLabel('Guardado')
     }
     window.setTimeout(() => setSaveLabel('Guardar'), 1500)
   }
@@ -764,10 +776,23 @@ export default function Main1({
 
     const loadFromApi = async () => {
       try {
+        if (hasUnsyncedLocal()) {
+          try {
+            const saved = await saveComponentes(rowsRef.current)
+            if (cancelled) return
+            const nextRows = normalizeRows(saved)
+            persistLocal(nextRows, true)
+            setRows(nextRows)
+            return
+          } catch {
+            return
+          }
+        }
+
         const data = await fetchComponentes()
         if (cancelled) return
         const nextRows = normalizeRows(data)
-        persistLocal(nextRows)
+        persistLocal(nextRows, true)
         setRows(nextRows)
       } catch {
         // Si el backend no está activo se usa el cache local.
@@ -791,6 +816,8 @@ export default function Main1({
       const snapshot = rowsRef.current
       persistLocal(snapshot)
       void saveComponentes(snapshot)
+        .then((saved) => persistLocal(normalizeRows(saved), true))
+        .catch(() => {})
     }
   }, [])
 
@@ -832,6 +859,7 @@ export default function Main1({
   return (
     <div className="main1-page">
       <header>
+        {inventoryValue ? <h1 className="header-page-title">Stock</h1> : null}
         <div className="header-menu" ref={menuRef}>
           <button
             type="button"

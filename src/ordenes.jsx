@@ -2,14 +2,24 @@ import { useEffect, useRef, useState } from 'react'
 import gobiernoLogo from './assets/GOBIERNO.jpg'
 import loginIcon from './assets/login.svg'
 import lupaIcon from './assets/Lupasvg.svg'
+import { formatFechaHoy, stampMexico, ensureInternetDate, useInternetMexicoTime } from './internetTime.js'
 import './main3.css'
 import './ordenes.css'
 
 const PIEZAS_STORAGE_KEY = 'almacen2-piezas'
+const PEDIR_STORAGE_KEY = 'almacen2-ordenes-pedir'
+const COMPRAS_STORAGE_KEY = 'almacen2-compras'
 const COMPONENTE_FIELD_INDEX = 1
 const STOCK_FIELD_INDEX = 3
+const NP_FIELD_INDEX = 7
+const FABRICANTE_FIELD_INDEX = 8
+const COMPRAS_FIELD_COUNT = 9
+const COMPRAS_COMPONENTE_INDEX = 0
+const COMPRAS_MARCA_INDEX = 1
+const COMPRAS_PZ_INDEX = 3
 const ROWS_PER_PAGE = 16
-const GRID_HEADERS = ['ID', 'Componente', 'Stock', 'Min stock', 'A pedir', 'Estado']
+const GRID_HEADERS = ['ID', 'Componente', 'Fabricante', 'Stock', 'Min stock', 'A pedir', 'Estado']
+const CSV_HEADERS = ['ID', 'Componente', 'Fabricante', 'N/P', 'Stock', 'Min stock', 'A pedir', 'Estado']
 const INITIAL_PIEZAS = [
   { id: 1, estado: 'Cuarentena', descripcion: '', minStock: 0, fields: ['10', '', '', '', '', ''] },
   { id: 2, estado: 'Inspección', descripcion: '', minStock: 0, fields: ['25', '', '', '', '', ''] },
@@ -34,6 +44,93 @@ const isStockLow = (row, stock = getStockValue(row)) => {
   return stock <= 0
 }
 
+const loadPedirMap = () => {
+  try {
+    const raw = localStorage.getItem(PEDIR_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    return Object.fromEntries(
+      Object.entries(parsed).map(([id, value]) => [String(id), Math.max(0, parseStock(value))])
+    )
+  } catch {
+    return {}
+  }
+}
+
+const persistPedirMap = (map) => {
+  localStorage.setItem(PEDIR_STORAGE_KEY, JSON.stringify(map))
+}
+
+const padCompraFields = (fields = []) =>
+  Array.from({ length: COMPRAS_FIELD_COUNT }, (_, index) => fields[index] ?? '')
+
+const loadCompras = () => {
+  try {
+    const raw = localStorage.getItem(COMPRAS_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.map((row) => ({ ...row, fields: padCompraFields(row.fields) }))
+  } catch {
+    return []
+  }
+}
+
+const isPlaceholderCompra = (row) => {
+  if (row?.piezaId != null) return false
+  const fields = padCompraFields(row?.fields)
+  return !String(row?.descripcion ?? '').trim() && fields.every((value) => !String(value ?? '').trim())
+}
+
+const pushOrdenesToCompras = (ordenes, now = new Date()) => {
+  const toBuy = ordenes.filter((row) => parseStock(row.aPedir) > 0)
+  if (toBuy.length === 0) return
+
+  const compras = loadCompras().filter((row) => !isPlaceholderCompra(row))
+  const pendingLike = (estado) => estado === 'pendeinte' || estado === 'urgente'
+  let nextId = compras.reduce((max, row) => Math.max(max, Number(row.id) || 0), 0)
+  const stampIso = now instanceof Date && !Number.isNaN(now.getTime()) ? now.toISOString() : new Date().toISOString()
+
+  toBuy.forEach((orden) => {
+    const estado = orden.bajo ? 'urgente' : 'pendeinte'
+    const fields = padCompraFields()
+    fields[COMPRAS_COMPONENTE_INDEX] = orden.componente || ''
+    fields[COMPRAS_MARCA_INDEX] = orden.fabricante || ''
+    fields[COMPRAS_PZ_INDEX] = String(orden.aPedir)
+
+    const existing = compras.find(
+      (row) => row.piezaId === orden.id && pendingLike(row.estado)
+    )
+
+    if (existing) {
+      const keepStamp = existing.estado === 'urgente' ? existing.urgenteDesde : ''
+      existing.estado = estado
+      existing.urgenteDesde = estado === 'urgente' ? keepStamp || stampIso : ''
+      existing.fields = fields.map((value, index) =>
+        index === COMPRAS_COMPONENTE_INDEX ||
+        index === COMPRAS_MARCA_INDEX ||
+        index === COMPRAS_PZ_INDEX
+          ? value
+          : existing.fields[index] ?? ''
+      )
+      return
+    }
+
+    nextId += 1
+    compras.push({
+      id: nextId,
+      piezaId: orden.id,
+      estado,
+      urgenteDesde: estado === 'urgente' ? stampIso : '',
+      descripcion: '',
+      fields,
+    })
+  })
+
+  localStorage.setItem(COMPRAS_STORAGE_KEY, JSON.stringify(compras))
+}
+
 const loadPiezas = () => {
   try {
     const raw = localStorage.getItem(PIEZAS_STORAGE_KEY)
@@ -49,15 +146,20 @@ const loadPiezas = () => {
   }
 }
 
-const toOrden = (row) => {
+const suggestedPedir = (bajo, minStock, stock) => (bajo ? Math.max(minStock - stock, 1) : 0)
+
+const toOrden = (row, pedirMap = {}) => {
   const minStock = Number.isFinite(Number(row.minStock)) ? Number(row.minStock) : 0
   const stock = getStockValue(row)
   const bajo = isStockLow(row, stock)
-  const aPedir = bajo ? Math.max(minStock - stock, 1) : 0
+  const saved = pedirMap[String(row.id)]
+  const aPedir = Number.isFinite(saved) ? saved : suggestedPedir(bajo, minStock, stock)
 
   return {
     id: row.id,
     componente: String(getRowField(row, COMPONENTE_FIELD_INDEX) ?? '').trim(),
+    fabricante: String(getRowField(row, FABRICANTE_FIELD_INDEX) ?? '').trim(),
+    np: String(getRowField(row, NP_FIELD_INDEX) ?? '').trim(),
     stock,
     minStock,
     aPedir,
@@ -67,15 +169,60 @@ const toOrden = (row) => {
   }
 }
 
-const generateOrdenes = () =>
-  loadPiezas()
-    .map(toOrden)
+const generateOrdenes = () => {
+  const pedirMap = loadPedirMap()
+  return loadPiezas()
+    .map((row) => toOrden(row, pedirMap))
     .sort((a, b) => Number(b.bajo) - Number(a.bajo) || a.id - b.id)
+}
+
+const escapeCsvValue = (value) => {
+  const text = String(value ?? '')
+  if (/[",\n\r]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`
+  }
+  return text
+}
+
+const buildOrdenesCsv = (rows) => {
+  const lines = [
+    CSV_HEADERS.join(','),
+    ...rows.map((row) =>
+      [
+        row.id,
+        row.componente,
+        row.fabricante,
+        row.np,
+        row.stock,
+        row.minStock,
+        row.aPedir,
+        row.bajo ? 'Stock bajo' : 'En rango',
+      ]
+        .map(escapeCsvValue)
+        .join(',')
+    ),
+  ]
+  return `\uFEFF${lines.join('\r\n')}`
+}
+
+const downloadOrdenesCsv = (rows) => {
+  const blob = new Blob([buildOrdenesCsv(rows)], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  const now = new Date()
+  const stamp = `${String(now.getDate()).padStart(2, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getFullYear()).slice(-2)}`
+  link.href = url
+  link.download = `ordenes-${stamp}.csv`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500)
+}
 
 const rowMatchesFilter = (row, filter) => {
   if (!filter) return true
 
-  return [String(row.id), row.componente, String(row.stock), String(row.minStock), String(row.aPedir), row.bajo ? 'stock bajo' : 'en rango']
+  return [String(row.id), row.componente, row.fabricante, String(row.stock), String(row.minStock), String(row.aPedir), row.bajo ? 'stock bajo' : 'en rango']
     .join(' ')
     .toLowerCase()
     .includes(filter)
@@ -92,6 +239,8 @@ export default function Ordenes({ onLogout, onBack, onOpenStock }) {
   const [generateLabel, setGenerateLabel] = useState('Generar órdenes')
   const menuRef = useRef(null)
   const filterRef = useRef(null)
+  const mexicoNow = useInternetMexicoTime()
+  const mexicoStamp = stampMexico(mexicoNow ?? new Date())
 
   const normalizedFilter = filterText.trim().toLowerCase()
   const visibleRows = rows.filter((row) => rowMatchesFilter(row, normalizedFilter))
@@ -113,11 +262,56 @@ export default function Ordenes({ onLogout, onBack, onOpenStock }) {
     return next
   }
 
-  const handleGenerate = () => {
-    refreshOrdenes()
+  const handleGenerate = async () => {
+    const next = refreshOrdenes()
+    const now = (await ensureInternetDate()) || new Date()
+    pushOrdenesToCompras(next, now)
     setGenerateLabel('Generadas')
     window.setTimeout(() => setGenerateLabel('Generar órdenes'), 1200)
   }
+
+  const setAPedirValue = (rowId, raw) => {
+    if (raw !== '' && !/^\d+$/.test(raw)) return
+    const nextValue = raw === '' ? 0 : Number.parseInt(raw, 10)
+
+    setRows((prev) =>
+      prev.map((row) => (row.id === rowId ? { ...row, aPedir: nextValue } : row))
+    )
+    persistPedirMap({ ...loadPedirMap(), [String(rowId)]: nextValue })
+  }
+
+  const bumpAPedir = (rowId, current, delta) => {
+    setAPedirValue(rowId, String(Math.max(0, parseStock(current) + delta)))
+  }
+
+  const renderAPedirControl = (rowId, current) => (
+    <div className="stock-control" onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        className="stock-btn"
+        onClick={() => bumpAPedir(rowId, current, -1)}
+        aria-label="Bajar piezas a pedir"
+      >
+        −
+      </button>
+      <input
+        type="text"
+        inputMode="numeric"
+        value={current ? String(current) : ''}
+        onChange={(e) => setAPedirValue(rowId, e.target.value)}
+        aria-label="Piezas a pedir"
+        placeholder="0"
+      />
+      <button
+        type="button"
+        className="stock-btn"
+        onClick={() => bumpAPedir(rowId, current, 1)}
+        aria-label="Subir piezas a pedir"
+      >
+        +
+      </button>
+    </div>
+  )
 
   useEffect(() => {
     if (!menuOpen) return
@@ -195,9 +389,19 @@ export default function Ordenes({ onLogout, onBack, onOpenStock }) {
       <main className="dashboard">
         <div className="dashboard-content">
           <div className="dashboard-toolbar">
-            <div className="compras-total-box">
-              <span>Stock bajo</span>
-              <strong>{lowCount}</strong>
+            <div className="dashboard-toolbar-left">
+              <div className="fecha-hoy-box">
+                <span>Fecha</span>
+                <strong>{formatFechaHoy(mexicoNow)}</strong>
+              </div>
+              <div className="fecha-hoy-box">
+                <span>Hora México</span>
+                <strong>{mexicoStamp.hora}</strong>
+              </div>
+              <div className="compras-total-box">
+                <span>Stock bajo</span>
+                <strong>{lowCount}</strong>
+              </div>
             </div>
             <div className="admin-actions">
               <div
@@ -225,6 +429,9 @@ export default function Ordenes({ onLogout, onBack, onOpenStock }) {
               </div>
               <button type="button" className="admin-action-box" onClick={handleGenerate}>
                 {generateLabel}
+              </button>
+              <button type="button" className="admin-action-box" onClick={() => downloadOrdenesCsv(rows)}>
+                Descargar CSV
               </button>
               <button type="button" className="admin-action-box" onClick={onBack}>
                 Compras
@@ -256,9 +463,10 @@ export default function Ordenes({ onLogout, onBack, onOpenStock }) {
                   >
                     <div className="dashboard-cell number">{row.id}</div>
                     <div className="dashboard-cell">{row.componente || '—'}</div>
+                    <div className="dashboard-cell">{row.fabricante || '—'}</div>
                     <div className={`dashboard-cell${row.bajo ? ' stock-low' : ''}`}>{row.stock}</div>
                     <div className="dashboard-cell">{row.minStock}</div>
-                    <div className="dashboard-cell">{row.aPedir || '—'}</div>
+                    <div className="dashboard-cell">{renderAPedirControl(row.id, row.aPedir)}</div>
                     <div className={`dashboard-cell estado-col${row.bajo ? ' estado-urgente' : ' estado-comprado'}`}>
                       {row.bajo ? 'Stock bajo' : 'En rango'}
                     </div>
@@ -301,6 +509,10 @@ export default function Ordenes({ onLogout, onBack, onOpenStock }) {
                         <span>Componente</span>
                         <strong>{selectedRow.componente || '—'}</strong>
                       </div>
+                      <div className="dashboard-panel-item">
+                        <span>Fabricante</span>
+                        <strong>{selectedRow.fabricante || '—'}</strong>
+                      </div>
                       <div className={`dashboard-panel-item${selectedRow.bajo ? ' stock-low' : ''}`}>
                         <span>Stock</span>
                         <strong>{selectedRow.stock}</strong>
@@ -314,7 +526,7 @@ export default function Ordenes({ onLogout, onBack, onOpenStock }) {
                       </div>
                       <div className="dashboard-panel-item">
                         <span>A pedir</span>
-                        <strong>{selectedRow.aPedir}</strong>
+                        {renderAPedirControl(selectedRow.id, selectedRow.aPedir)}
                       </div>
                       <div className="dashboard-panel-item">
                         <span>Estado pieza</span>

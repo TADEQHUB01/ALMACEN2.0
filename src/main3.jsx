@@ -5,8 +5,10 @@ import { format, isValid, parse } from 'date-fns'
 import gobiernoLogo from './assets/GOBIERNO.jpg'
 import loginIcon from './assets/login.svg'
 import lupaIcon from './assets/Lupasvg.svg'
-import { inspectAndSanitizeImage } from './inspectImage.js'
 import { inspectAndSanitizeFactura } from './inspectFactura.js'
+import { addFabricante, fabricanteOptions } from './fabricantes.js'
+import { ensureInternetDate, formatMexicoStamp, getSyncedDate } from './internetTime.js'
+import { saveComponentes } from './componentesApi.js'
 import 'react-datepicker/dist/react-datepicker.css'
 import './main3.css'
 
@@ -22,7 +24,6 @@ const GRID_HEADERS = [
   'Comercializador',
   'pz',
   'guia',
-  'Imagen',
   'Factura',
   'costo',
   'fecha de arribo',
@@ -39,24 +40,19 @@ const COSTO_FIELD_INDEX = 7
 const FECHA_ARRIBO_FIELD_INDEX = 8
 const ROWS_PER_PAGE = 16
 const ESTADOS = ['comprado', 'pendeinte', 'urgente']
-const IMAGE_ACCEPT = 'image/png,image/jpeg,.png,.jpg,.jpeg'
 const FACTURA_ACCEPT = 'application/pdf,image/jpeg,application/xml,text/xml,.pdf,.jpg,.jpeg,.xml'
 const STORAGE_KEY = 'almacen2-compras'
-
-const isAllowedImageFile = (file) => {
-  if (!(file instanceof File)) return false
-  const name = file.name.toLowerCase()
-  const validName = name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg')
-  const type = file.type.toLowerCase()
-  const validType =
-    !type ||
-    type === 'image/png' ||
-    type === 'image/jpeg' ||
-    type === 'image/jpg' ||
-    type === 'image/pjpeg' ||
-    type === 'application/octet-stream'
-  return validName && validType
-}
+const PIEZAS_STORAGE_KEY = 'almacen2-piezas'
+const PIEZAS_SAVED_AT_KEY = 'almacen2-piezas-at'
+const PIEZAS_SYNC_AT_KEY = 'almacen2-piezas-sync'
+const PIEZA_COMPONENTE_INDEX = 1
+const PIEZA_FABRICANTE_INDEX = 8
+const PIEZA_HORAS_INDEX = 0
+const PIEZA_NS_INDEX = 4
+const PIEZA_IMAGE_INDEX = 5
+const PIEZA_RESPONSABLE_INDEX = 6
+const PIEZA_NP_INDEX = 7
+const OTHER_FABRICANTE_VALUE = '__otra__'
 
 const isImageData = (value) =>
   typeof value === 'string' &&
@@ -97,13 +93,122 @@ const loadStoredRows = () => {
     if (!raw) return INITIAL_ROWS
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_ROWS
-    return parsed.map((row) => ({ ...row, fields: padFields(row.fields) }))
+    return parsed.map((row) => ({
+      ...row,
+      fields: padFields(row.fields),
+      reportes: Array.isArray(row.reportes) ? row.reportes : [],
+    }))
   } catch {
     return INITIAL_ROWS
   }
 }
 
 const getRowField = (row, index) => row.fields?.[index] ?? ''
+
+const getPiezaField = (row, index) => row?.fields?.[index] ?? ''
+
+const loadPiezas = () => {
+  try {
+    const raw = localStorage.getItem(PIEZAS_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+const persistPiezas = (rows, synced = false) => {
+  const stamp = Date.now()
+  localStorage.setItem(PIEZAS_STORAGE_KEY, JSON.stringify(rows))
+  localStorage.setItem(PIEZAS_SAVED_AT_KEY, String(stamp))
+  if (synced) localStorage.setItem(PIEZAS_SYNC_AT_KEY, String(stamp))
+}
+
+const findPiezaIdForCompra = (piezas, compra) => {
+  if (compra.piezaId != null) {
+    const byId = piezas.find((row) => Number(row.id) === Number(compra.piezaId))
+    if (byId) return Number(byId.id)
+  }
+
+  const componente = String(getRowField(compra, COMPONENTE_FIELD_INDEX) ?? '')
+    .trim()
+    .toLowerCase()
+  const marca = String(getRowField(compra, MARCA_FIELD_INDEX) ?? '')
+    .trim()
+    .toLowerCase()
+  if (!componente) return null
+
+  const match = piezas.find((row) => {
+    const name = String(getPiezaField(row, PIEZA_COMPONENTE_INDEX) ?? '')
+      .trim()
+      .toLowerCase()
+    const brand = String(getPiezaField(row, PIEZA_FABRICANTE_INDEX) ?? '')
+      .trim()
+      .toLowerCase()
+    if (name !== componente) return false
+    return !marca || brand === marca
+  })
+  return match ? Number(match.id) : null
+}
+
+const buildCompraReporte = (compra, now) => ({
+  id: now.getTime(),
+  fecha: now.toISOString(),
+  texto: `Compra ${compra.id}${compra.estado ? ` · ${compra.estado}` : ''}`,
+  componente: getRowField(compra, COMPONENTE_FIELD_INDEX),
+  fabricante: getRowField(compra, MARCA_FIELD_INDEX),
+  estado: compra.estado ?? '',
+  horas: '',
+  responsable: '',
+  descripcion: compra.descripcion ?? '',
+  ns: '',
+  np: '',
+  imagen: '',
+  pz: getRowField(compra, PZ_FIELD_INDEX),
+  costo: getRowField(compra, COSTO_FIELD_INDEX),
+  origen: 'compra',
+})
+
+const appendAntecedenteToPieza = (compra, now) => {
+  const piezas = loadPiezas()
+  if (piezas.length === 0) return
+  const piezaId = findPiezaIdForCompra(piezas, compra)
+  if (piezaId == null) return
+
+  const nextPiezas = piezas.map((row) => {
+    if (Number(row.id) !== piezaId) return row
+    const reportes = Array.isArray(row.reportes) ? row.reportes : []
+    return {
+      ...row,
+      reportes: [
+        {
+          id: now.getTime(),
+          fecha: now.toISOString(),
+          texto: `Compra ${compra.id}${compra.estado ? ` · ${compra.estado}` : ''}${
+            getRowField(compra, PZ_FIELD_INDEX) ? ` · ${getRowField(compra, PZ_FIELD_INDEX)} pz` : ''
+          }`,
+          componente: getPiezaField(row, PIEZA_COMPONENTE_INDEX),
+          fabricante: getPiezaField(row, PIEZA_FABRICANTE_INDEX),
+          estado: row.estado ?? '',
+          horas: getPiezaField(row, PIEZA_HORAS_INDEX),
+          responsable: getPiezaField(row, PIEZA_RESPONSABLE_INDEX),
+          descripcion: compra.descripcion || row.descripcion || '',
+          ns: getPiezaField(row, PIEZA_NS_INDEX),
+          np: getPiezaField(row, PIEZA_NP_INDEX),
+          imagen: getPiezaField(row, PIEZA_IMAGE_INDEX),
+          origen: 'compra',
+        },
+        ...reportes,
+      ],
+    }
+  })
+
+  persistPiezas(nextPiezas)
+  void saveComponentes(nextPiezas)
+    .then((saved) => persistPiezas(saved, true))
+    .catch(() => {})
+}
 
 const parseStock = (value) => {
   const parsed = Number.parseInt(String(value).trim(), 10)
@@ -250,6 +355,9 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
   const [imageError, setImageError] = useState('')
   const [panelMinimized, setPanelMinimized] = useState(false)
   const [saveLabel, setSaveLabel] = useState('Guardar')
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [fabricanteOtherRowId, setFabricanteOtherRowId] = useState(null)
+  const [fabricanteOtherText, setFabricanteOtherText] = useState('')
   const menuRef = useRef(null)
   const filterRef = useRef(null)
   const skipFilterPageResetRef = useRef(false)
@@ -279,7 +387,19 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
     estado === 'comprado' && isRowEditable(rowId)
 
   const updateRowEstado = (rowId, estado) => {
-    setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, estado } : row)))
+    const stamp = (getSyncedDate() || new Date()).toISOString()
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.id !== rowId) return row
+        const urgenteDesde =
+          estado === 'urgente'
+            ? row.estado === 'urgente' && row.urgenteDesde
+              ? row.urgenteDesde
+              : stamp
+            : ''
+        return { ...row, estado, urgenteDesde }
+      })
+    )
   }
 
   const updateRowDescripcion = (rowId, descripcion) => {
@@ -441,22 +561,68 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
     )
   }
 
-  const handleImageUpload = async (rowId, file) => {
-    if (!file) return
+  const commitOtherFabricante = (rowId) => {
+    const value = fabricanteOtherText.trim()
+    setFabricanteOtherRowId(null)
+    setFabricanteOtherText('')
+    if (!value) return
+    addFabricante(value)
+    updateRowField(rowId, MARCA_FIELD_INDEX, value)
+  }
 
-    setImageError('')
-
-    if (!isAllowedImageFile(file)) {
-      setImageError('Solo se permiten archivos PNG o JPG')
-      return
+  const renderFabricanteControl = (rowId, current, editable) => {
+    if (!editable) {
+      return current || ''
     }
 
-    try {
-      const safeImage = await inspectAndSanitizeImage(file)
-      updateRowField(rowId, IMAGE_FIELD_INDEX, safeImage)
-    } catch (error) {
-      setImageError(error instanceof Error ? error.message : 'No se pudo inspeccionar la imagen')
+    if (fabricanteOtherRowId === rowId) {
+      return (
+        <input
+          type="text"
+          value={fabricanteOtherText}
+          placeholder="Nueva marca"
+          onChange={(e) => setFabricanteOtherText(e.target.value)}
+          onClick={(e) => e.stopPropagation()}
+          onBlur={() => commitOtherFabricante(rowId)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              commitOtherFabricante(rowId)
+            }
+            if (e.key === 'Escape') {
+              setFabricanteOtherRowId(null)
+              setFabricanteOtherText('')
+            }
+          }}
+          aria-label="Nueva marca de fabricante"
+          autoFocus
+        />
+      )
     }
+
+    return (
+      <select
+        value={current}
+        onChange={(e) => {
+          if (e.target.value === OTHER_FABRICANTE_VALUE) {
+            setFabricanteOtherRowId(rowId)
+            setFabricanteOtherText('')
+            return
+          }
+          updateRowField(rowId, MARCA_FIELD_INDEX, e.target.value)
+        }}
+        onClick={(e) => e.stopPropagation()}
+        aria-label="Fabricante"
+      >
+        <option value="">Seleccionar</option>
+        {fabricanteOptions(current).map((marca) => (
+          <option key={marca} value={marca}>
+            {marca}
+          </option>
+        ))}
+        <option value={OTHER_FABRICANTE_VALUE}>Otra marca...</option>
+      </select>
+    )
   }
 
   const handleFacturaUpload = async (rowId, file) => {
@@ -484,30 +650,6 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
       <span className={`factura-file-chip factura-${factura.kind}`}>
         {factura.kind.toUpperCase()}
       </span>
-    )
-  }
-
-  const renderImageCell = (row, editable) => {
-    const value = getRowField(row, IMAGE_FIELD_INDEX)
-
-    return (
-      <div className="dashboard-cell imagen-col">
-        {editable ? (
-          <label className="cell-image-upload" onClick={(e) => e.stopPropagation()}>
-            {isImageData(value) ? <img src={value} alt="" /> : <span>PNG/JPG</span>}
-            <input
-              type="file"
-              accept={IMAGE_ACCEPT}
-              onChange={(e) => {
-                handleImageUpload(row.id, e.target.files?.[0])
-                e.target.value = ''
-              }}
-            />
-          </label>
-        ) : isImageData(value) ? (
-          <img src={value} alt="" className="cell-image-thumb" />
-        ) : null}
-      </div>
     )
   }
 
@@ -540,11 +682,15 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
     if (actionMode === 'edit') {
       setActionMode(null)
       setSelectedRowId(null)
+      setFabricanteOtherRowId(null)
+      setFabricanteOtherText('')
       return
     }
 
     setActionMode('edit')
     setSelectedRowId(null)
+    setFabricanteOtherRowId(null)
+    setFabricanteOtherText('')
   }
 
   const handleRemoveClick = () => {
@@ -583,9 +729,24 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
     handleSelectRow(rowId)
   }
 
-  const handleSavePanel = () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(rows))
+  const handleSavePanel = async () => {
+    const now = (await ensureInternetDate()) || new Date()
+    const target = selectedRow
+    const nextRows = target
+      ? rows.map((row) => {
+          if (row.id !== target.id) return row
+          const reportes = Array.isArray(row.reportes) ? row.reportes : []
+          return {
+            ...row,
+            reportes: [buildCompraReporte(row, now), ...reportes],
+          }
+        })
+      : rows
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(nextRows))
+    setRows(nextRows)
     setActionMode(null)
+    if (target) appendAntecedenteToPieza(target, now)
     setSaveLabel('Guardado')
     window.setTimeout(() => setSaveLabel('Guardar'), 1500)
   }
@@ -604,6 +765,7 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
         id: nextId,
         estado: ESTADOS[0],
         descripcion: '',
+        reportes: [],
         fields: Array.from({ length: FIELD_COUNT }, () => ''),
       },
     ]
@@ -803,7 +965,13 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                         row.estado ?? ''
                       )}
                     </div>
-                    {renderTextCell(row, MARCA_FIELD_INDEX, 'Marca Fabricante', editable)}
+                    <div className="dashboard-cell">
+                      {renderFabricanteControl(
+                        row.id,
+                        getRowField(row, MARCA_FIELD_INDEX),
+                        editable
+                      )}
+                    </div>
                     {renderTextCell(
                       row,
                       COMERCIALIZADOR_FIELD_INDEX,
@@ -814,7 +982,6 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                       {renderPzControl(row.id, getRowField(row, PZ_FIELD_INDEX), editable)}
                     </div>
                     {renderTextCell(row, GUIA_FIELD_INDEX, 'guia', editable)}
-                    {renderImageCell(row, editable)}
                     {renderFacturaCell(row, purchasedFieldsEditable)}
                     <div className="dashboard-cell">
                       {renderCostoControl(row.id, getRowField(row, COSTO_FIELD_INDEX), editable)}
@@ -831,7 +998,7 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                     <div
                       key={label}
                       className={`dashboard-cell empty${
-                        label === 'Imagen' || label === 'Factura' ? ' imagen-col' : ''
+                        label === 'Factura' ? ' imagen-col' : ''
                       }${label === 'ID' ? ' number' : ''}${label === 'Estado' ? ' estado-col' : ''}`}
                     />
                   ))}
@@ -879,10 +1046,23 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                     <strong className={`dashboard-panel-estado${getEstadoClass(selectedRow.estado)}`}>
                       {selectedRow.estado || '—'}
                     </strong>
+                    {selectedRow.estado === 'urgente' ? (
+                      <em className="dashboard-panel-urgente-desde">
+                        desde {formatMexicoStamp(selectedRow.urgenteDesde) || '—'}
+                      </em>
+                    ) : null}
                   </div>
                   <div className="dashboard-panel-item">
                     <span>Marca Fabricante</span>
-                    <strong>{getRowField(selectedRow, MARCA_FIELD_INDEX) || '—'}</strong>
+                    {isRowEditable(selectedRow.id) ? (
+                      renderFabricanteControl(
+                        selectedRow.id,
+                        getRowField(selectedRow, MARCA_FIELD_INDEX),
+                        true
+                      )
+                    ) : (
+                      <strong>{getRowField(selectedRow, MARCA_FIELD_INDEX) || '—'}</strong>
+                    )}
                   </div>
                   <div className="dashboard-panel-item">
                     <span>Comercializador</span>
@@ -946,26 +1126,35 @@ export default function Main3({ onLogout, onOpenStock, onOpenOrdenes, canEdit = 
                     aria-label="Descripción de la compra"
                   />
                 </div>
-                <div className="dashboard-panel-image">
-                  <span>Imagen</span>
-                  <label className="dashboard-panel-image-box">
-                    {isImageData(getRowField(selectedRow, IMAGE_FIELD_INDEX)) ? (
-                      <img
-                        src={getRowField(selectedRow, IMAGE_FIELD_INDEX)}
-                        alt={`Compra ${selectedRow.id}`}
-                      />
-                    ) : (
-                      'Subir PNG o JPG'
-                    )}
-                    <input
-                      type="file"
-                      accept={IMAGE_ACCEPT}
-                      onChange={(e) => {
-                        handleImageUpload(selectedRow.id, e.target.files?.[0])
-                        e.target.value = ''
-                      }}
-                    />
-                  </label>
+                <div className="dashboard-panel-history">
+                  <button
+                    type="button"
+                    className={`dashboard-panel-history-toggle${historyOpen ? ' open' : ''}`}
+                    onClick={() => setHistoryOpen((open) => !open)}
+                    aria-expanded={historyOpen}
+                  >
+                    Antecedentes
+                  </button>
+                  {historyOpen ? (
+                    <div className="dashboard-panel-history-list">
+                      {(selectedRow.reportes ?? []).length === 0 ? (
+                        <p className="dashboard-panel-history-empty">Sin antecedentes</p>
+                      ) : (
+                        <ul>
+                          {(selectedRow.reportes ?? []).map((reporte) => (
+                            <li key={reporte.id}>
+                              <strong>{formatMexicoStamp(reporte.fecha)}</strong>
+                              {reporte.texto ? <em>{reporte.texto}</em> : null}
+                              <span>
+                                {reporte.estado || '—'}
+                                {reporte.pz ? ` · ${reporte.pz} pz` : ''}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
                 <div className="dashboard-panel-image">
                   <span>Factura</span>
