@@ -536,9 +536,9 @@ body:has(.main3-page) #root {
 
 .main3-page .dashboard-panel {
   flex: 0 0 auto;
-  width: 27.5rem;
-  min-width: 18.75rem;
-  max-width: min(45rem, 48vw);
+  width: 35.75rem;
+  min-width: 24.375rem;
+  max-width: min(58.5rem, 62.4vw);
   min-height: 0;
   position: relative;
   background: rgba(255, 255, 255, 0.11);

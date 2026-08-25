@@ -58,8 +58,8 @@ const PIEZA_NP_INDEX = 7
 const OTHER_FABRICANTE_VALUE = '__otra__'
 const PANEL_WIDTH_KEY = 'almacen2-compras-panel-width'
 const PANEL_WIDTH_MIN = 300
-const PANEL_WIDTH_MAX = 720
-const PANEL_WIDTH_DEFAULT = 440
+const PANEL_WIDTH_MAX = 936
+const PANEL_WIDTH_DEFAULT = 572
 
 const clampPanelWidth = (value) =>
   Math.min(PANEL_WIDTH_MAX, Math.max(PANEL_WIDTH_MIN, Number(value) || PANEL_WIDTH_DEFAULT))

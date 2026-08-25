@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from notificaciones import TIPOS, build_message, sanitize_datos, stamp_iso
-from whatsapp import is_configured, recipients, send_whatsapp
+from whatsapp import is_configured, recipients, report_time, send_whatsapp, start_reporte_diario
 
 PORT = 5001
 ROOT = Path(__file__).resolve().parent
@@ -49,7 +49,7 @@ INITIAL_ROWS = [
         "descripcion": "",
         "minStock": 0,
         "reportes": [],
-        "fields": ["10", "", "", "", "", "", "", "", ""],
+        "fields": ["10", "", "", "", "", "", "", "", "", "", ""],
     },
     {
         "id": 2,
@@ -57,9 +57,11 @@ INITIAL_ROWS = [
         "descripcion": "",
         "minStock": 0,
         "reportes": [],
-        "fields": ["25", "", "", "", "", "", "", "", ""],
+        "fields": ["25", "", "", "", "", "", "", "", "", "", ""],
     },
 ]
+
+FIELD_COUNT = 11
 
 
 def connect() -> sqlite3.Connection:
@@ -96,13 +98,15 @@ def dump_csv(rows: list[dict]) -> None:
         "descripcion",
         "min_stock",
         "costo",
+        "fecha_caducidad",
+        "limite_establecido",
     ]
     with CSV_PATH.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames)
         writer.writeheader()
         for row in rows:
             fields = list(row.get("fields") or [])
-            fields.extend([""] * (9 - len(fields)))
+            fields.extend([""] * (FIELD_COUNT - len(fields)))
             writer.writerow(
                 {
                     "id": row.get("id", ""),
@@ -114,6 +118,8 @@ def dump_csv(rows: list[dict]) -> None:
                     "responsable": fields[6],
                     "np": fields[7],
                     "fabricante": fields[8] if len(fields) > 8 else "",
+                    "fecha_caducidad": fields[9] if len(fields) > 9 else "",
+                    "limite_establecido": fields[10] if len(fields) > 10 else "",
                     "estado": row.get("estado", ""),
                     "descripcion": row.get("descripcion", ""),
                     "min_stock": row.get("minStock", 0),
@@ -133,8 +139,8 @@ def replace_rows(db: sqlite3.Connection, rows: list[dict]) -> list[dict]:
             continue
         row_id = int(row.get("id"))
         fields = list(row.get("fields") or [])
-        if len(fields) < 9:
-            fields.extend([""] * (9 - len(fields)))
+        if len(fields) < FIELD_COUNT:
+            fields.extend([""] * (FIELD_COUNT - len(fields)))
         payload = {
             "id": row_id,
             "estado": row.get("estado") or "",
@@ -216,6 +222,8 @@ class Handler(BaseHTTPRequestHandler):
                     "ok": True,
                     "configured": is_configured(),
                     "recipients": len(recipients()),
+                    "report_time": report_time(),
+                    "delivery": "daily_report",
                 },
             )
             return
@@ -326,10 +334,12 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     load_env(ENV_PATH)
     seed_if_empty()
+    start_reporte_diario()
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     print(f"API componentes en http://127.0.0.1:{PORT}/api/componentes")
     print(f"API notificaciones POST http://127.0.0.1:{PORT}/api/notificaciones")
     print(f"WhatsApp Meta: {'listo' if is_configured() else 'pendiente (sin token)'}")
+    print(f"Reporte WhatsApp diario a las {report_time()}")
     server.serve_forever()
 
 

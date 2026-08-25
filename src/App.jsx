@@ -6,6 +6,7 @@ import Main3 from './main3.jsx'
 import Stock from './stock.jsx'
 import Ordenes from './ordenes.jsx'
 import Entradas from './entradas.jsx'
+import Consumibles from './consumibles.jsx'
 
 function App() {
   const [page, setPage] = useState(null)
@@ -15,7 +16,22 @@ function App() {
   }
 
   if (page === 'main1') {
-    return <Main1 onLogout={() => setPage(null)} onOpenEntradas={() => setPage('entradas')} />
+    return (
+      <Main1
+        onLogout={() => setPage(null)}
+        onOpenEntradas={() => setPage('entradas')}
+        onOpenConsumibles={() => setPage('consumibles')}
+      />
+    )
+  }
+
+  if (page === 'consumibles') {
+    return (
+      <Consumibles
+        onLogout={() => setPage(null)}
+        onBack={() => setPage('main1')}
+      />
+    )
   }
 
   if (page === 'main2') {

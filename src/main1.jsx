@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import DatePicker, { registerLocale } from 'react-datepicker'
+import { es } from 'date-fns/locale'
+import { format, isValid, parse } from 'date-fns'
 import gobiernoLogo from './assets/GOBIERNO.jpg'
 import loginIcon from './assets/login.svg'
 import lupaIcon from './assets/Lupasvg.svg'
@@ -11,14 +14,24 @@ import {
 } from './internetTime.js'
 import { responsableOptions } from './responsables.js'
 import { addFabricante, fabricanteOptions, getFabricantes } from './fabricantes.js'
-import { addNombreComponente, componenteOptions } from './nombresComponentes.js'
+import {
+  addNombreComponente,
+  componenteOptions,
+  formatComponenteOptionLabel,
+} from './nombresComponentes.js'
 import { deleteComponente, fetchComponentes, saveComponentes } from './componentesApi.js'
 import { NOTIF_TIPOS, postNotificacion } from './notificacionesApi.js'
+import 'react-datepicker/dist/react-datepicker.css'
 import './main1.css'
+
+registerLocale('es', es)
+
+const DATE_FORMAT = 'dd/MM/yy'
+
 
 const GRID_HEADERS = ['ID', 'Componente', 'Fabricante', 'Estado', 'Horas totales', 'Responsable de Mantenimiento', 'Stock', 'N/P', 'N/S', 'Imagen']
 const STOCK_HEADERS = ['ID', 'Componente', 'Fabricante', 'Estado', 'Horas totales', 'Valor', 'Stock', 'N/P', 'N/S', 'Imagen']
-const FIELD_COUNT = 9
+const FIELD_COUNT = 11
 const IMAGE_FIELD_INDEX = 5
 const COMPONENTE_FIELD_INDEX = 1
 const HORAS_FIELD_INDEX = 0
@@ -28,12 +41,22 @@ const NS_FIELD_INDEX = 4
 const RESPONSABLE_FIELD_INDEX = 6
 const NP_FIELD_INDEX = 7
 const FABRICANTE_FIELD_INDEX = 8
+const FECHA_CADUCIDAD_FIELD_INDEX = 9
+const LIMITE_ESTABLECIDO_FIELD_INDEX = 10
 const ROWS_PER_PAGE = 16
-const ESTADOS = ['Cuarentena', 'Inspección', 'Uso', 'Crítico', 'Almacenaje'] // estados de la pieza
+const ESTADOS = ['Cuarentena', 'Inspección', 'Uso', 'Crítico', 'Almacenaje', 'Sospechoso']
 const IMAGE_ACCEPT = 'image/png,image/jpeg,.png,.jpg,.jpeg'
-const STORAGE_KEY = 'almacen2-piezas'
-const SAVED_AT_KEY = 'almacen2-piezas-at'
-const SYNC_AT_KEY = 'almacen2-piezas-sync'
+const PIEZAS_STORAGE = {
+  key: 'almacen2-piezas',
+  savedAt: 'almacen2-piezas-at',
+  syncAt: 'almacen2-piezas-sync',
+}
+
+const CONSUMIBLES_STORAGE = {
+  key: 'almacen2-consumibles',
+  savedAt: 'almacen2-consumibles-at',
+  syncAt: 'almacen2-consumibles-sync',
+}
 const OTHER_FABRICANTE_VALUE = '__otra__'
 const OTHER_COMPONENTE_VALUE = '__otro_componente__'
 
@@ -57,9 +80,23 @@ const isImageData = (value) =>
   (value.startsWith('data:image/png;base64,') || value.startsWith('data:image/jpeg;base64,'))
 
 const INITIAL_ROWS = [
-  { id: 1, estado: 'Cuarentena', descripcion: '', minStock: 0, reportes: [], fields: ['10', '', '', '', '', '', '', '', ''] },
-  { id: 2, estado: 'Inspección', descripcion: '', minStock: 0, reportes: [], fields: ['25', '', '', '', '', '', '', '', ''] },
+  { id: 1, estado: 'Cuarentena', descripcion: '', minStock: 0, reportes: [], fields: ['10', '', '', '', '', '', '', '', '', '', ''] },
+  { id: 2, estado: 'Inspección', descripcion: '', minStock: 0, reportes: [], fields: ['25', '', '', '', '', '', '', '', '', '', ''] },
 ]
+
+const parseCaducidadDate = (value) => {
+  if (!value || typeof value !== 'string') return null
+  const trimmed = value.trim()
+  const parsed = parse(trimmed, DATE_FORMAT, new Date())
+  return isValid(parsed) && format(parsed, DATE_FORMAT) === trimmed ? parsed : null
+}
+
+const maskCaducidadDate = (raw) => {
+  const digits = String(raw).replace(/\D/g, '').slice(0, 6)
+  if (digits.length <= 2) return digits
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
+}
 
 const padFields = (fields) =>
   Array.from({ length: FIELD_COUNT }, (_, index) => fields?.[index] ?? '')
@@ -81,6 +118,12 @@ const buildReporteSnapshot = (row) => ({
   ns: getRowField(row, NS_FIELD_INDEX),
   np: getRowField(row, NP_FIELD_INDEX),
   imagen: getRowField(row, IMAGE_FIELD_INDEX),
+  fechaCaducidad: getRowField(row, FECHA_CADUCIDAD_FIELD_INDEX),
+  limiteEstablecido: getRowField(row, LIMITE_ESTABLECIDO_FIELD_INDEX),
+  vidaRemanente: computeVidaRemanente(
+    getRowField(row, LIMITE_ESTABLECIDO_FIELD_INDEX),
+    getRowField(row, HORAS_FIELD_INDEX)
+  ),
 })
 
 const normalizeRows = (parsed) => {
@@ -94,9 +137,9 @@ const normalizeRows = (parsed) => {
   }))
 }
 
-const loadStoredRows = () => {
+const loadStoredRows = (storage = PIEZAS_STORAGE) => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(storage.key)
     if (!raw) return INITIAL_ROWS
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_ROWS
@@ -106,22 +149,47 @@ const loadStoredRows = () => {
   }
 }
 
-const persistLocal = (rows, synced = false) => {
+const persistLocal = (rows, synced = false, storage = PIEZAS_STORAGE) => {
   const stamp = Date.now()
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(rows))
-  localStorage.setItem(SAVED_AT_KEY, String(stamp))
-  if (synced) localStorage.setItem(SYNC_AT_KEY, String(stamp))
+  localStorage.setItem(storage.key, JSON.stringify(rows))
+  localStorage.setItem(storage.savedAt, String(stamp))
+  if (synced) localStorage.setItem(storage.syncAt, String(stamp))
 }
 
-const hasUnsyncedLocal = () =>
-  Number(localStorage.getItem(SAVED_AT_KEY) || 0) >
-  Number(localStorage.getItem(SYNC_AT_KEY) || 0)
+const hasUnsyncedLocal = (storage = PIEZAS_STORAGE) =>
+  Number(localStorage.getItem(storage.savedAt) || 0) >
+  Number(localStorage.getItem(storage.syncAt) || 0)
 
 const getRowField = (row, index) => row.fields?.[index] ?? ''
 
 const parseStock = (value) => {
   const parsed = Number.parseInt(String(value).trim(), 10)
   return Number.isFinite(parsed) ? parsed : 0
+}
+
+const computeVidaRemanente = (limite, horas) => {
+  const limiteText = String(limite ?? '').trim()
+  if (!limiteText) return ''
+  const limiteNum = Number.parseInt(limiteText, 10)
+  if (!Number.isFinite(limiteNum)) return ''
+  return String(limiteNum - parseStock(horas))
+}
+
+const getVidaRemanente = (row) =>
+  computeVidaRemanente(
+    getRowField(row, LIMITE_ESTABLECIDO_FIELD_INDEX),
+    getRowField(row, HORAS_FIELD_INDEX)
+  )
+
+const formatVidaRemanente = (row) => {
+  const value = getVidaRemanente(row)
+  return value !== '' ? value : '—'
+}
+
+const getVidaRemanenteAlertClass = (row) => {
+  const value = getVidaRemanente(row)
+  if (value === '') return ''
+  return parseStock(value) <= 0 ? ' vida-baja' : ''
 }
 
 const isStockLow = (row) => {
@@ -177,6 +245,7 @@ const getEstadoClass = (estado) => { // colores CSS de cada estado
   if (estado === 'Uso') return ' estado-uso'
   if (estado === 'Crítico') return ' estado-critico'
   if (estado === 'Almacenaje') return ' estado-almacenaje'
+  if (estado === 'Sospechoso de estado' || estado === 'Sospechoso') return ' estado-sospechoso'
   return ''
 }
 
@@ -208,6 +277,9 @@ export default function Main1({
   onLogout,
   onBack,
   onOpenEntradas,
+  onOpenConsumibles,
+  consumiblesMode = false,
+  customGridHeaders = null,
   canEdit = true,
   readOnly = false,
   hidePanel = false,
@@ -217,6 +289,30 @@ export default function Main1({
   canAdd = true,
   canRemove = true,
 }) {
+  const storage = consumiblesMode ? CONSUMIBLES_STORAGE : PIEZAS_STORAGE
+  const labels = consumiblesMode
+    ? {
+        item: 'Consumible',
+        add: 'Añadir consumible',
+        remove: 'Quitar consumible',
+        edit: 'Editar consumible',
+        panelTitle: (id) => `Consumible ${id}`,
+        panelEmpty: 'Selecciona un consumible',
+        descPlaceholder: 'Escribe una descripción del consumible',
+        notifNueva: 'Almacén — Consumible nuevo',
+        notifBorrada: 'Almacén — Consumible borrado',
+      }
+    : {
+        item: 'Componente',
+        add: 'Añadir pieza',
+        remove: 'Quitar pieza',
+        edit: 'Editar pieza',
+        panelTitle: (id) => `Pieza ${id}`,
+        panelEmpty: 'Selecciona una pieza',
+        descPlaceholder: 'Escribe una descripción de la pieza',
+        notifNueva: 'Almacén — Pieza nueva',
+        notifBorrada: 'Almacén — Pieza borrada',
+      }
   const [menuOpen, setMenuOpen] = useState(false)
   const [activePage, setActivePage] = useState(1)
   const [filterOpen, setFilterOpen] = useState(false)
@@ -225,7 +321,7 @@ export default function Main1({
   const [filterMarcas, setFilterMarcas] = useState([])
   const [actionMode, setActionMode] = useState(null)
   const [selectedRowId, setSelectedRowId] = useState(null)
-  const [rows, setRows] = useState(loadStoredRows)
+  const [rows, setRows] = useState(() => loadStoredRows(storage))
   const [imageError, setImageError] = useState('')
   const [panelMinimized, setPanelMinimized] = useState(false)
   const [saveLabel, setSaveLabel] = useState('Guardar')
@@ -255,7 +351,9 @@ export default function Main1({
   )
   const emptySlotCount = Math.max(0, ROWS_PER_PAGE - paginatedRows.length)
   const selectedRow = rows.find((row) => row.id === selectedRowId) ?? null
-  const gridHeaders = inventoryValue ? STOCK_HEADERS : GRID_HEADERS
+  const gridHeaders = inventoryValue
+    ? STOCK_HEADERS
+    : customGridHeaders ?? GRID_HEADERS
 
   const getInventoryValor = (row) => {
     const unit = parseCosto(getRowField(row, COSTO_FIELD_INDEX))
@@ -279,7 +377,8 @@ export default function Main1({
       field === 'horas' ||
       field === 'imagen' ||
       field === 'componente' ||
-      field === 'fabricante'
+      field === 'fabricante' ||
+      field === 'limiteEstablecido'
     )
   }
 
@@ -353,7 +452,8 @@ export default function Main1({
       index !== HORAS_FIELD_INDEX &&
       index !== IMAGE_FIELD_INDEX &&
       index !== COMPONENTE_FIELD_INDEX &&
-      index !== FABRICANTE_FIELD_INDEX
+      index !== FABRICANTE_FIELD_INDEX &&
+      index !== LIMITE_ESTABLECIDO_FIELD_INDEX
     ) {
       return
     }
@@ -375,6 +475,26 @@ export default function Main1({
 
     if (!/^\d+$/.test(raw)) return
     updateRowField(rowId, STOCK_FIELD_INDEX, String(Number.parseInt(raw, 10)))
+  }
+
+  const setLimiteEstablecidoValue = (rowId, raw) => {
+    if (raw === '') {
+      updateRowField(rowId, LIMITE_ESTABLECIDO_FIELD_INDEX, '')
+      return
+    }
+
+    if (!/^\d+$/.test(raw)) return
+    updateRowField(rowId, LIMITE_ESTABLECIDO_FIELD_INDEX, String(Number.parseInt(raw, 10)))
+  }
+
+  const setHorasValue = (rowId, raw) => {
+    if (raw === '') {
+      updateRowField(rowId, HORAS_FIELD_INDEX, '')
+      return
+    }
+
+    if (!/^\d+$/.test(raw)) return
+    updateRowField(rowId, HORAS_FIELD_INDEX, String(Number.parseInt(raw, 10)))
   }
 
   const bumpStock = (rowId, current, delta) => {
@@ -529,9 +649,10 @@ export default function Main1({
         aria-label="Componente"
       >
         <option value="">Seleccionar</option>
-        {componenteOptions(current).map((nombre) => (
-          <option key={nombre} value={nombre}>
-            {nombre}
+        {/* Listado de componentes con comentario (texto entre paréntesis) */}
+        {componenteOptions(current).map((item) => (
+          <option key={item.value} value={item.value} title={item.comentario || undefined}>
+            {formatComponenteOptionLabel(item)}
           </option>
         ))}
         <option value={OTHER_COMPONENTE_VALUE}>Otro componente...</option>
@@ -600,6 +721,38 @@ export default function Main1({
         ))}
         <option value={OTHER_FABRICANTE_VALUE}>Otra marca...</option>
       </select>
+    )
+  }
+
+  const renderFechaCaducidad = (rowId, value, editable) => {
+    if (!editable) {
+      return value || '—'
+    }
+
+    return (
+      <div
+        className="fecha-caducidad-picker"
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <DatePicker
+          selected={parseCaducidadDate(value)}
+          onChange={(date) =>
+            updateRowField(rowId, FECHA_CADUCIDAD_FIELD_INDEX, date ? format(date, DATE_FORMAT) : '')
+          }
+          onChangeRaw={(event) => {
+            event.target.value = maskCaducidadDate(event.target.value)
+          }}
+          dateFormat={DATE_FORMAT}
+          placeholderText="dd/mm/yy"
+          locale="es"
+          portalId="root"
+          popperProps={{ strategy: 'fixed' }}
+          showPopperArrow={false}
+          calendarStartDay={1}
+          ariaLabel="Fecha de caducidad"
+        />
+      </div>
     )
   }
 
@@ -687,22 +840,24 @@ export default function Main1({
       const nextRows = rows.filter((row) => row.id !== removedId)
 
       try {
-        await deleteComponente(removedId)
+        if (!consumiblesMode) await deleteComponente(removedId)
       } catch {
         // Si el backend no responde, igual se quita en pantalla y al guardar.
       }
 
-      persistLocal(nextRows)
+      persistLocal(nextRows, false, storage)
       setRows(nextRows)
       setActionMode(null)
       setSelectedRowId(null)
-      void saveComponentes(nextRows)
-        .then((saved) => persistLocal(normalizeRows(saved), true))
-        .catch(() => {})
+      if (!consumiblesMode) {
+        void saveComponentes(nextRows)
+          .then((saved) => persistLocal(normalizeRows(saved), true, storage))
+          .catch(() => {})
+      }
       if (removed) {
         void postNotificacion({
           tipo: NOTIF_TIPOS.PIEZA_BORRADA,
-          titulo: 'Almacén — Pieza borrada',
+          titulo: labels.notifBorrada,
           datos: {
             id: removed.id,
             componente: getRowField(removed, COMPONENTE_FIELD_INDEX),
@@ -741,12 +896,17 @@ export default function Main1({
   }
 
   const handleSavePanel = async () => {
-    persistLocal(rows)
+    persistLocal(rows, false, storage)
     setActionMode(null)
+    if (consumiblesMode) {
+      setSaveLabel('Guardado')
+      window.setTimeout(() => setSaveLabel('Guardar'), 1500)
+      return
+    }
     try {
       const saved = await saveComponentes(rows)
       const nextRows = normalizeRows(saved)
-      persistLocal(nextRows, true)
+      persistLocal(nextRows, true, storage)
       setRows(nextRows)
       setSaveLabel('Guardado')
     } catch {
@@ -762,7 +922,7 @@ export default function Main1({
       if (added) {
         void postNotificacion({
           tipo: NOTIF_TIPOS.PIEZA_NUEVA,
-          titulo: 'Almacén — Pieza nueva',
+          titulo: labels.notifNueva,
           datos: {
             id: added.id,
             componente: getRowField(added, COMPONENTE_FIELD_INDEX),
@@ -803,16 +963,18 @@ export default function Main1({
   }
 
   useEffect(() => {
+    if (consumiblesMode) return
+
     let cancelled = false
 
     const loadFromApi = async () => {
       try {
-        if (hasUnsyncedLocal()) {
+        if (hasUnsyncedLocal(storage)) {
           try {
             const saved = await saveComponentes(rowsRef.current)
             if (cancelled) return
             const nextRows = normalizeRows(saved)
-            persistLocal(nextRows, true)
+            persistLocal(nextRows, true, storage)
             setRows(nextRows)
             return
           } catch {
@@ -823,7 +985,7 @@ export default function Main1({
         const data = await fetchComponentes()
         if (cancelled) return
         const nextRows = normalizeRows(data)
-        persistLocal(nextRows, true)
+        persistLocal(nextRows, true, storage)
         setRows(nextRows)
       } catch {
         // Si el backend no está activo se usa el cache local.
@@ -834,7 +996,7 @@ export default function Main1({
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [consumiblesMode, storage])
 
   useEffect(() => {
     if (activePage > totalPages) {
@@ -845,12 +1007,13 @@ export default function Main1({
   useEffect(() => {
     return () => {
       const snapshot = rowsRef.current
-      persistLocal(snapshot)
+      persistLocal(snapshot, false, storage)
+      if (consumiblesMode) return
       void saveComponentes(snapshot)
-        .then((saved) => persistLocal(normalizeRows(saved), true))
+        .then((saved) => persistLocal(normalizeRows(saved), true, storage))
         .catch(() => {})
     }
-  }, [])
+  }, [consumiblesMode, storage])
 
   useEffect(() => {
     if (skipFilterPageResetRef.current) {
@@ -888,9 +1051,13 @@ export default function Main1({
   }, [filterOpen])
 
   return (
-    <div className="main1-page">
+    <div className={`main1-page${consumiblesMode ? ' consumibles-page' : ''}`}>
       <header>
-        {inventoryValue ? <h1 className="header-page-title">Stock</h1> : null}
+        {inventoryValue ? (
+          <h1 className="header-page-title">Stock</h1>
+        ) : consumiblesMode ? (
+          <h1 className="header-page-title">Consumibles</h1>
+        ) : null}
         <div className="header-menu" ref={menuRef}>
           <button
             type="button"
@@ -941,7 +1108,12 @@ export default function Main1({
             <div className="admin-actions">
             {onBack ? (
               <button type="button" className="admin-action-box" onClick={onBack}>
-                Compras
+                {consumiblesMode ? 'Piezas' : 'Compras'}
+              </button>
+            ) : null}
+            {onOpenConsumibles ? (
+              <button type="button" className="admin-action-box" onClick={onOpenConsumibles}>
+                Consumibles
               </button>
             ) : null}
             <div
@@ -1007,7 +1179,7 @@ export default function Main1({
                   className={`admin-action-box${actionMode === 'add' ? ' active' : ''}`}
                   onClick={handleAddPiece}
                 >
-                  {actionMode === 'add' ? 'Confirmar' : 'Añadir pieza'}
+                  {actionMode === 'add' ? 'Confirmar' : labels.add}
                 </button>
             )}
             {canRemovePiezas && (
@@ -1016,7 +1188,7 @@ export default function Main1({
                   className={`admin-action-box${actionMode === 'remove' ? ' active' : ''}`}
                   onClick={handleRemoveClick}
                 >
-                  {actionMode === 'remove' && selectedRowId !== null ? 'Confirmar' : 'Quitar pieza'}
+                  {actionMode === 'remove' && selectedRowId !== null ? 'Confirmar' : labels.remove}
                 </button>
             )}
             {canEdit && !readOnly && (
@@ -1029,10 +1201,10 @@ export default function Main1({
                   ? 'Confirmar'
                   : editCostoOnly
                     ? 'Editar valor'
-                    : 'Editar pieza'}
+                    : labels.edit}
               </button>
             )}
-            {hidePanel && (editCostoOnly || !readOnly) && (
+            {hidePanel && !readOnly && (
               <button type="button" className="admin-action-box" onClick={handleSavePanel}>
                 {saveLabel}
               </button>
@@ -1093,6 +1265,8 @@ export default function Main1({
                         row.estado ?? ''
                       )}
                     </div>
+                    {!consumiblesMode && (
+                      <>
                     <div className="dashboard-cell">
                       {isFieldEditable(row.id, 'horas') ? (
                         <input
@@ -1138,6 +1312,8 @@ export default function Main1({
                           getRowField(row, RESPONSABLE_FIELD_INDEX)
                         )}
                       </div>
+                    )}
+                      </>
                     )}
                     <div className={`dashboard-cell stock-col${getStockAlertClass(row)}`}>
                       {renderStockControl(
@@ -1275,8 +1451,34 @@ export default function Main1({
                     </strong>
                   </div>
                   <div className="dashboard-panel-item">
-                    <span>Horas totales</span>
-                    <strong>{getRowField(selectedRow, HORAS_FIELD_INDEX) || '—'}</strong>
+                    <span>Tiempo acumulado</span>
+                    {isFieldEditable(selectedRow.id, 'horas') ? (
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        value={getRowField(selectedRow, HORAS_FIELD_INDEX)}
+                        onChange={(e) => setHorasValue(selectedRow.id, e.target.value)}
+                        aria-label="Tiempo acumulado"
+                      />
+                    ) : (
+                      <strong>{getRowField(selectedRow, HORAS_FIELD_INDEX) || '—'}</strong>
+                    )}
+                  </div>
+                  <div className="dashboard-panel-item">
+                    <span>Límite aprobado</span>
+                    {isFieldEditable(selectedRow.id, 'limiteEstablecido') ? (
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        value={getRowField(selectedRow, LIMITE_ESTABLECIDO_FIELD_INDEX)}
+                        onChange={(e) => setLimiteEstablecidoValue(selectedRow.id, e.target.value)}
+                        aria-label="Límite aprobado"
+                      />
+                    ) : (
+                      <strong>{getRowField(selectedRow, LIMITE_ESTABLECIDO_FIELD_INDEX) || '—'}</strong>
+                    )}
                   </div>
                   <div className="dashboard-panel-item">
                     <span>Responsable</span>
@@ -1308,6 +1510,22 @@ export default function Main1({
                       getRowField(selectedRow, STOCK_FIELD_INDEX),
                       isFieldEditable(selectedRow.id, 'stock')
                     )}
+                  </div>
+                  <div className="dashboard-panel-item">
+                    <span>Fecha de caducidad</span>
+                    {isFieldEditable(selectedRow.id, 'fechaCaducidad') ? (
+                      renderFechaCaducidad(
+                        selectedRow.id,
+                        getRowField(selectedRow, FECHA_CADUCIDAD_FIELD_INDEX),
+                        true
+                      )
+                    ) : (
+                      <strong>{getRowField(selectedRow, FECHA_CADUCIDAD_FIELD_INDEX) || '—'}</strong>
+                    )}
+                  </div>
+                  <div className="dashboard-panel-item dashboard-panel-item-readonly">
+                    <span>Vida remanente</span>
+                    <strong>{formatVidaRemanente(selectedRow)}</strong>
                   </div>
                   <div className="dashboard-panel-item">
                     <span>Min stock</span>
@@ -1417,6 +1635,23 @@ export default function Main1({
                                   N/S
                                   <b>{displayValue(reporte.ns)}</b>
                                 </span>
+                                <span>
+                                  Fecha de caducidad
+                                  <b>{displayValue(reporte.fechaCaducidad)}</b>
+                                </span>
+                                <span>
+                                  Limite Establecido
+                                  <b>{displayValue(reporte.limiteEstablecido)}</b>
+                                </span>
+                                <span>
+                                  Vida remanente
+                                  <b>
+                                    {displayValue(
+                                      reporte.vidaRemanente ||
+                                        computeVidaRemanente(reporte.limiteEstablecido, reporte.horas)
+                                    )}
+                                  </b>
+                                </span>
                               </div>
                               {reporte.descripcion ? (
                                 <p className="dashboard-panel-reporte-desc">{reporte.descripcion}</p>
@@ -1429,7 +1664,7 @@ export default function Main1({
                                 />
                               ) : null}
                             </li>
-                          ))}
+                          ))} 
                         </ul>
                       )}
                     </div>

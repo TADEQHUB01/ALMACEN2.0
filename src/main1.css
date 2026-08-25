@@ -293,6 +293,11 @@ body:has(.main1-page) #root {
   background: rgb(126 200 234 / 22%);
 }
 
+.main1-page .dashboard-cell.estado-col.estado-sospechoso {
+  border-color: #9B59B6;
+  background: rgb(155 89 182 / 18%);
+}
+
 .main1-page .dashboard-grid-row.row-selected .dashboard-cell.estado-col.estado-inspeccion,
 .main1-page .dashboard-grid-row.row-remove .dashboard-cell.estado-col.estado-inspeccion {
   border-color: #F6C94C;
@@ -315,6 +320,12 @@ body:has(.main1-page) #root {
 .main1-page .dashboard-grid-row.row-remove .dashboard-cell.estado-col.estado-almacenaje {
   border-color: #7EC8EA;
   background: rgb(126 200 234 / 22%);
+}
+
+.main1-page .dashboard-grid-row.row-selected .dashboard-cell.estado-col.estado-sospechoso,
+.main1-page .dashboard-grid-row.row-remove .dashboard-cell.estado-col.estado-sospechoso {
+  border-color: #9B59B6;
+  background: rgb(155 89 182 / 24%);
 }
 
 .main1-page .dashboard-cell.imagen-col {
@@ -532,9 +543,9 @@ body:has(.main1-page) #root {
 }
 
 .main1-page .dashboard-panel {
-  flex: 0 1 20rem;
-  min-width: 17rem;
-  max-width: 24rem;
+  flex: 0 1 26rem;
+  min-width: 22rem;
+  max-width: 31rem;
   min-height: 0;
   background: rgba(255, 255, 255, 0.11);
   border-radius: 16px;
@@ -655,6 +666,19 @@ body:has(.main1-page) #root {
   padding: 0 1rem 0 0;
 }
 
+.main1-page .dashboard-panel-item input[type='text'] {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #222120;
+  padding: 0;
+  box-sizing: border-box;
+}
+
 .main1-page .dashboard-panel-description {
   display: flex;
   flex-direction: column;
@@ -701,6 +725,10 @@ body:has(.main1-page) #root {
 
 .main1-page .dashboard-panel-estado.estado-almacenaje {
   color: #4A9FD4;
+}
+
+.main1-page .dashboard-panel-estado.estado-sospechoso {
+  color: #7D3C98;
 }
 
 .main1-page .dashboard-panel-image {
@@ -887,6 +915,10 @@ body:has(.main1-page) #root {
   color: #4A9FD4;
 }
 
+.main1-page .dashboard-panel-reporte-grid b.estado-sospechoso {
+  color: #7D3C98;
+}
+
 .main1-page .dashboard-panel-reporte-desc {
   margin: 0;
   font-size: 0.78rem;
@@ -1056,6 +1088,11 @@ body:has(.main1-page) #root {
   background: rgb(126 200 234 / 22%);
 }
 
+.main1-page .filter-tag.estado-sospechoso {
+  border-color: #9B59B6;
+  background: rgb(155 89 182 / 18%);
+}
+
 .main1-page .filter-tag.estado-cuarentena.selected {
   color: #222120;
   background: rgb(212 224 43 / 55%);
@@ -1079,6 +1116,11 @@ body:has(.main1-page) #root {
 .main1-page .filter-tag.estado-almacenaje.selected {
   color: #222120;
   background: rgb(126 200 234 / 55%);
+}
+
+.main1-page .filter-tag.estado-sospechoso.selected {
+  color: #222120;
+  background: rgb(155 89 182 / 40%);
 }
 
 
@@ -1224,4 +1266,27 @@ body:has(.main1-page) #root {
   letter-spacing: 0.08em;
   line-height: 1;
   white-space: nowrap;
+}
+
+.main1-page .fecha-caducidad-picker {
+  width: 100%;
+  min-width: 0;
+}
+
+.main1-page .fecha-caducidad-picker .react-datepicker-wrapper,
+.main1-page .fecha-caducidad-picker .react-datepicker__input-container,
+.main1-page .fecha-caducidad-picker .react-datepicker__input-container input {
+  width: 100%;
+  min-width: 0;
+}
+
+.main1-page .dashboard-panel-item .fecha-caducidad-picker input {
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  color: #222120;
+  text-align: left;
+  padding: 0;
 }

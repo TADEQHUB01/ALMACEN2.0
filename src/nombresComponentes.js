@@ -1,42 +1,25 @@
 const STORAGE_KEY = 'almacen2-nombres-componentes'
 
 export const DEFAULT_COMPONENTES = [
-  'Aceites de turbina y lubricantes',
-  'Amarres de palas (Blade Tie-downs)',
-  'Baterías principales',
-  'Cajas de transmisión (Principal y de cola)',
-  'Cascos de vuelo',
-  'Configuración Interior Médico (HEMS)',
-  'Corta cables (Wire Strike Protection System - WSPS)',
-  'Cubiertas protectoras (Covers)',
-  'Estructura y Fuselaje',
-  'Extintores de cabina',
-  'Faro de búsqueda (Searchlight)',
-  'Filtros de barrera de entrada de aire (IBF)',
-  'Flotadores de emergencia (Pop-out floats)',
-  'Gafas de Visión Nocturna (NVG)',
-  'Gafas de vuelo',
-  'Ganchos de carga (Cargo hook)',
-  'Grúa de rescate (Rescue hoist)',
-  'Intercomunicadores y Diademas (Headsets)',
-  'Limpiaparabrisas (Windshield Wipers)',
-  'Luces de navegación y anticolisión',
-  'Motor de arranque (Starter-Generator)',
-  'Motores (Turboeje)',
-  'Palas del rotor (Principal y de cola)',
-  'Radar Meteorológico',
-  'Ruedas para manejo en tierra (Ground handling wheels)',
-  'Servo-actuadores hidráulicos',
-  'Sistema de aire acondicionado',
-  'Sistema de análisis de vibración (Rotor Track & Balance)',
-  'Sistema de seguimiento satelital (Tracker)',
-  'Sistemas de Aviónica (Glass Cockpit)',
-  'Sistemas de comunicación por radio (VHF/UHF)',
-  'Tanques de combustible resistentes a impactos',
-  'Tornillos y pernos aeronáuticos',
-  'Transmisor Localizador de Emergencia (ELT)',
-  'Tren de aterrizaje',
-  'Tubo Pitot',
+  'pantallas de vuelo EFIS',
+   `Computadora FMS' (CPT)`,
+   `Sistema HTAWS`,
+   `Sistema TCAS`,
+   `Sistema EGPWS`,
+   `Sistema ILS`,
+   `Sistema LORAN`,
+   `Sistema VOR`,
+   `Sistema ILS`,
+   `Sistema LORAN`,
+   `Sistema VOR`,
+   `Sistema ILS`,
+   `Sistema LORAN`,
+   `Tubo Pitot
+   `Transmisor Localizador de Emergencia
+  
+
+
+
 ]
 
 const sortNames = (names) =>
@@ -77,9 +60,21 @@ export const addNombreComponente = (name) => {
   return COMPONENTES
 }
 
+const splitComponenteNombre = (fullName) => {
+  const value = String(fullName ?? '').trim()
+  const match = value.match(/^(.+?)\s*\(([^)]+)\)\s*$/)
+  if (match) {
+    return { value, nombre: match[1].trim(), comentario: match[2].trim() }
+  }
+  return { value, nombre: value, comentario: '' }
+}
+
+export const formatComponenteOptionLabel = ({ nombre, comentario }) =>
+  comentario ? `${nombre} — ${comentario}` : nombre
+
 export const componenteOptions = (current) => {
   const value = String(current ?? '').trim()
   const list = getNombresComponentes()
-  if (value && !list.includes(value)) return [value, ...list]
-  return list
+  const names = value && !list.includes(value) ? [value, ...list] : list
+  return names.map(splitComponenteNombre)
 }

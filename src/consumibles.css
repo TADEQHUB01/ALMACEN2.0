@@ -1,0 +1,24 @@
+body:has(.consumibles-page) #root {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border: none;
+}
+
+.consumibles-page .dashboard-grid-scroll {
+  min-width: 68rem;
+}
+
+.consumibles-page .dashboard-grid-header,
+.consumibles-page .dashboard-grid-row {
+  grid-template-columns:
+    minmax(4.25rem, 0.5fr)
+    minmax(0, 1.2fr)
+    minmax(0, 1fr)
+    minmax(0, 0.95fr)
+    minmax(0, 0.75fr)
+    minmax(0, 0.65fr)
+    minmax(0, 0.65fr)
+    minmax(0, 0.85fr);
+  min-width: 68rem;
+}
