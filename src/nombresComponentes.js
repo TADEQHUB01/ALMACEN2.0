@@ -1,25 +1,40 @@
 const STORAGE_KEY = 'almacen2-nombres-componentes'
 
 export const DEFAULT_COMPONENTES = [
+  `Aire Acondicionado`,
+  `Boster de Combustible`,
   'pantallas de vuelo EFIS',
-   `Computadora FMS' (CPT)`,
-   `Sistema HTAWS`,
-   `Sistema TCAS`,
-   `Sistema EGPWS`,
-   `Sistema ILS`,
-   `Sistema LORAN`,
-   `Sistema VOR`,
-   `Sistema ILS`,
-   `Sistema LORAN`,
-   `Sistema VOR`,
-   `Sistema ILS`,
-   `Sistema LORAN`,
-   `Tubo Pitot
-   `Transmisor Localizador de Emergencia
-  
-
-
-
+  `Computadora FMS' (CPT)`,
+  `Sistema HTAWS`,
+  `Sistema TCAS`,
+  `Sistema EGPWS`,
+  `Sistema ILS`,
+  `Sistema LORAN`,
+  `Sistema VOR`,
+  `Sistema ILS`,
+  `Sistema LORAN`,
+  `Sistema VOR`,
+  `Sistema ILS`,
+  `Sistema LORAN`,
+  `Tubo Pitot`,
+  `Transmisor Localizador de Emergencia`,
+  `Palas Main Rotor`,
+  `Palas Tail Rotor`,
+  `Palas Auxiliar Rotor`,
+  `Puertos Estaticos`,
+  `plato oscilante`,
+  `Palas Rotor de Guadaña`,
+  `Palas Rotor de Guadaña`,
+  `Motor Principal`,
+  `Motor Secundario`,
+  `Motor Auxiliar`,
+  `Motor de Guadaña`,
+  `Motor de Guadaña`,
+  `Anti collision Lights`,
+  `Flotador de Emergencia `,
+  `Faro de Busqueda`,
+  `Luces de posicion`,
+  `Luces de Taxi`,
 ]
 
 const sortNames = (names) =>

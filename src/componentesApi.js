@@ -3,7 +3,7 @@ const API_PATHS = ['/api/componentes', 'http://127.0.0.1:5001/api/componentes']
 const parseResponse = async(response) => {
     const payload = await response.json().catch(() => null)
     if (!response.ok) {
-        const message = payload ? .error || 'No se pudo hablar con la base de datos'
+        const message = payload?.error || 'No se pudo hablar con la base de datos'
         throw new Error(message)
     }
     return payload

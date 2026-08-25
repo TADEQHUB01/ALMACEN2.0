@@ -22,3 +22,24 @@ body:has(.consumibles-page) #root {
     minmax(0, 0.85fr);
   min-width: 68rem;
 }
+
+.consumibles-page .dashboard-cell.estado-col.estado-deshecho {
+  border-color: #6b7280;
+  background: rgb(107 114 128 / 18%);
+}
+
+.consumibles-page .dashboard-grid-row.row-selected .dashboard-cell.estado-col.estado-deshecho,
+.consumibles-page .dashboard-grid-row.row-remove .dashboard-cell.estado-col.estado-deshecho {
+  border-color: #6b7280;
+  background: rgb(107 114 128 / 22%);
+}
+
+.consumibles-page .filter-tag.estado-deshecho {
+  border-color: #6b7280;
+  color: #374151;
+}
+
+.consumibles-page .filter-tag.estado-deshecho.selected {
+  background: #6b7280;
+  color: #fff;
+}

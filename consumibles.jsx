@@ -17,6 +17,3 @@ registerLocale('es', es)
 
 const DATE_FORMAT = 'dd/MM/yy'
 
-const GRID_HEADERS = ['ID', 'Consumible', 'Fabricante', 'Estado', 'Límite aprobado', 'Tiempo acumulado', 'Vida remanente', 'Responsable de Mantenimiento', 'Stock', 'N/P', 'N/S', 'Imagen']
-const STOCK_HEADERS = ['ID', 'Consumibles', 'Fabricante', 'Estado', 'Horas totales', '', 'Stock', 'N/P', 'N/S', 'Imagen']
-const FIELD_COUNT = 11

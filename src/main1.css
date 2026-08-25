@@ -647,6 +647,19 @@ body:has(.main1-page) #root {
   color: #222120;
 }
 
+.main1-page .dashboard-panel-box strong {
+  font-size: 1.35rem;
+  color: #671223;
+}
+
+.main1-page .dashboard-panel-box-hint {
+  font-size: 0.68rem;
+  font-style: normal;
+  font-weight: 600;
+  color: #666;
+  line-height: 1.25;
+}
+
 .main1-page .dashboard-panel-item select {
   width: 100%;
   border: none;

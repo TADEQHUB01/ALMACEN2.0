@@ -7,6 +7,10 @@ export default defineConfig({
     react(),
   ],
   server: {
+    host: '127.0.0.1',
+    port: 5200,
+    strictPort: false,
+    open: true,
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:5001',

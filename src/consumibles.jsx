@@ -1,5 +1,12 @@
 import Main1 from './main1.jsx'
 import './consumibles.css'
+import {
+  DEFAULT_ESTADO_CONSUMIBLE,
+  ESTADOS_CONSUMIBLES,
+  getEstadoConsumibleClass,
+} from './estadosConsumibles.js'
+
+const DATE_FORMAT = 'dd/MM/yy'
 
 export const CONSUMIBLES_GRID_HEADERS = [
   'ID',
@@ -7,19 +14,23 @@ export const CONSUMIBLES_GRID_HEADERS = [
   'Fabricante',
   'Estado',
   'Stock',
-  'N/P',
-  'N/S',
+  'Fecha de Cad',
+  'Serie',
   'Imagen',
 ]
 
-export default function Consumibles({ onLogout, onBack }) {
+export default function Consumibles({ onLogout, onBack, onOpenAeronaves }) {
   return (
     <Main1
       consumiblesMode
       customGridHeaders={CONSUMIBLES_GRID_HEADERS}
+      estadosCatalog={ESTADOS_CONSUMIBLES}
+      defaultEstadoCatalog={DEFAULT_ESTADO_CONSUMIBLE}
+      estadoClassResolver={getEstadoConsumibleClass}
       hidePanel
       onLogout={onLogout}
       onBack={onBack}
+      onOpenAeronaves={onOpenAeronaves}
     />
   )
 }

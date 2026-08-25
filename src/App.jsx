@@ -7,6 +7,7 @@ import Stock from './stock.jsx'
 import Ordenes from './ordenes.jsx'
 import Entradas from './entradas.jsx'
 import Consumibles from './consumibles.jsx'
+import Aeronaves from './Aeronaves.jsx'
 
 function App() {
   const [page, setPage] = useState(null)
@@ -21,6 +22,7 @@ function App() {
         onLogout={() => setPage(null)}
         onOpenEntradas={() => setPage('entradas')}
         onOpenConsumibles={() => setPage('consumibles')}
+        onOpenAeronaves={() => setPage('aeronaves')}
       />
     )
   }
@@ -28,6 +30,16 @@ function App() {
   if (page === 'consumibles') {
     return (
       <Consumibles
+        onLogout={() => setPage(null)}
+        onBack={() => setPage('main1')}
+        onOpenAeronaves={() => setPage('aeronaves')}
+      />
+    )
+  }
+
+  if (page === 'aeronaves') {
+    return (
+      <Aeronaves
         onLogout={() => setPage(null)}
         onBack={() => setPage('main1')}
       />

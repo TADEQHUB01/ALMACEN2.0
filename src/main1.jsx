@@ -19,8 +19,14 @@ import {
   componenteOptions,
   formatComponenteOptionLabel,
 } from './nombresComponentes.js'
+import {
+  addNombreConsumible,
+  consumibleOptions,
+  formatConsumibleOptionLabel,
+} from './nombresConsuibles.js'
 import { deleteComponente, fetchComponentes, saveComponentes } from './componentesApi.js'
 import { NOTIF_TIPOS, postNotificacion } from './notificacionesApi.js'
+import { loadAeronavesOptions } from './aeronavesStorage.js'
 import 'react-datepicker/dist/react-datepicker.css'
 import './main1.css'
 
@@ -134,6 +140,7 @@ const normalizeRows = (parsed) => {
     minStock: Number.isFinite(Number(row.minStock)) ? Number(row.minStock) : 0,
     fields: padFields(row.fields),
     reportes: Array.isArray(row.reportes) ? row.reportes : [],
+    aeronaveInstalada: row.aeronaveInstalada ?? '',
   }))
 }
 
@@ -278,8 +285,12 @@ export default function Main1({
   onBack,
   onOpenEntradas,
   onOpenConsumibles,
+  onOpenAeronaves,
   consumiblesMode = false,
   customGridHeaders = null,
+  estadosCatalog = null,
+  defaultEstadoCatalog = null,
+  estadoClassResolver = null,
   canEdit = true,
   readOnly = false,
   hidePanel = false,
@@ -290,6 +301,13 @@ export default function Main1({
   canRemove = true,
 }) {
   const storage = consumiblesMode ? CONSUMIBLES_STORAGE : PIEZAS_STORAGE
+  const estados = estadosCatalog ?? ESTADOS
+  const defaultEstado = defaultEstadoCatalog ?? 'Cuarentena'
+  const estadoClass = estadoClassResolver ?? getEstadoClass
+  const estadoSelectValue = (current) => {
+    const value = String(current ?? '').trim()
+    return estados.includes(value) ? value : defaultEstado
+  }
   const labels = consumiblesMode
     ? {
         item: 'Consumible',
@@ -327,6 +345,7 @@ export default function Main1({
   const [saveLabel, setSaveLabel] = useState('Guardar')
   const [historyOpen, setHistoryOpen] = useState(false)
   const [reporteDraft, setReporteDraft] = useState('')
+  const [aeronavesOptions, setAeronavesOptions] = useState(() => loadAeronavesOptions())
   const [fabricanteOtherRowId, setFabricanteOtherRowId] = useState(null)
   const [fabricanteOtherText, setFabricanteOtherText] = useState('')
   const [componenteOtherRowId, setComponenteOtherRowId] = useState(null)
@@ -396,6 +415,15 @@ export default function Main1({
   const updateRowEstado = (rowId, estado) => {
     setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, estado } : row)))
   }
+
+  const updateRowAeronave = (rowId, aeronaveInstalada) => {
+    setRows((prev) =>
+      prev.map((row) => (row.id === rowId ? { ...row, aeronaveInstalada } : row))
+    )
+  }
+
+  const countInspecciones = (row) =>
+    (row.reportes ?? []).filter((reporte) => reporte.estado === 'Inspección').length
 
   const toggleFilterEstado = (estado) => {
     setFilterEstados((prev) =>
@@ -595,12 +623,18 @@ export default function Main1({
     )
   }
 
+  const itemOptions = consumiblesMode ? consumibleOptions : componenteOptions
+  const formatItemOptionLabel = consumiblesMode
+    ? formatConsumibleOptionLabel
+    : formatComponenteOptionLabel
+  const addItemNombre = consumiblesMode ? addNombreConsumible : addNombreComponente
+
   const commitOtherComponente = (rowId) => {
     const value = componenteOtherText.trim()
     setComponenteOtherRowId(null)
     setComponenteOtherText('')
     if (!value) return
-    addNombreComponente(value)
+    addItemNombre(value)
     updateRowField(rowId, COMPONENTE_FIELD_INDEX, value)
   }
 
@@ -609,12 +643,16 @@ export default function Main1({
       return current || ''
     }
 
+    const otherLabel = consumiblesMode ? 'Otro consumible...' : 'Otro componente...'
+    const newItemLabel = consumiblesMode ? 'Nuevo consumible' : 'Nuevo componente'
+    const fieldLabel = consumiblesMode ? 'Consumible' : 'Componente'
+
     if (componenteOtherRowId === rowId) {
       return (
         <input
           type="text"
           value={componenteOtherText}
-          placeholder="Nuevo componente"
+          placeholder={newItemLabel}
           onChange={(e) => setComponenteOtherText(e.target.value)}
           onClick={(e) => e.stopPropagation()}
           onBlur={() => commitOtherComponente(rowId)}
@@ -628,7 +666,7 @@ export default function Main1({
               setComponenteOtherText('')
             }
           }}
-          aria-label="Nuevo componente"
+          aria-label={newItemLabel}
           autoFocus
         />
       )
@@ -646,16 +684,15 @@ export default function Main1({
           updateRowField(rowId, COMPONENTE_FIELD_INDEX, e.target.value)
         }}
         onClick={(e) => e.stopPropagation()}
-        aria-label="Componente"
+        aria-label={fieldLabel}
       >
         <option value="">Seleccionar</option>
-        {/* Listado de componentes con comentario (texto entre paréntesis) */}
-        {componenteOptions(current).map((item) => (
+        {itemOptions(current).map((item) => (
           <option key={item.value} value={item.value} title={item.comentario || undefined}>
-            {formatComponenteOptionLabel(item)}
+            {formatItemOptionLabel(item)}
           </option>
         ))}
-        <option value={OTHER_COMPONENTE_VALUE}>Otro componente...</option>
+        <option value={OTHER_COMPONENTE_VALUE}>{otherLabel}</option>
       </select>
     )
   }
@@ -943,10 +980,11 @@ export default function Main1({
       ...rows,
       {
         id: nextId,
-        estado: 'Cuarentena',
+        estado: defaultEstado,
         descripcion: '',
         minStock: 0,
         reportes: [],
+        aeronaveInstalada: '',
         fields: Array.from({ length: FIELD_COUNT }, () => ''),
       },
     ]
@@ -961,6 +999,10 @@ export default function Main1({
     setActionMode('add')
     setSelectedRowId(nextId)
   }
+
+  useEffect(() => {
+    setAeronavesOptions(loadAeronavesOptions())
+  }, [selectedRowId])
 
   useEffect(() => {
     if (consumiblesMode) return
@@ -1111,9 +1153,14 @@ export default function Main1({
                 {consumiblesMode ? 'Piezas' : 'Compras'}
               </button>
             ) : null}
-            {onOpenConsumibles ? (
+            {!consumiblesMode && onOpenConsumibles ? (
               <button type="button" className="admin-action-box" onClick={onOpenConsumibles}>
                 Consumibles
+              </button>
+            ) : null}
+            {onOpenAeronaves ? (
+              <button type="button" className="admin-action-box" onClick={onOpenAeronaves}>
+                Aeronaves
               </button>
             ) : null}
             <div
@@ -1144,11 +1191,11 @@ export default function Main1({
                 <div className="filter-tags-panel">
                   <p>Estado</p>
                   <div className="filter-tags">
-                    {ESTADOS.map((estado) => (
+                    {estados.map((estado) => (
                       <button
                         key={estado}
                         type="button"
-                        className={`filter-tag${getEstadoClass(estado)}${
+                        className={`filter-tag${estadoClass(estado)}${
                           filterEstados.includes(estado) ? ' selected' : ''
                         }`}
                         onClick={() => toggleFilterEstado(estado)}
@@ -1247,15 +1294,15 @@ export default function Main1({
                       )}
                     </div>
                     {/* Columna Estado */}
-                    <div className={`dashboard-cell estado-col${getEstadoClass(row.estado)}`}>
+                    <div className={`dashboard-cell estado-col${estadoClass(row.estado)}`}>
                       {isFieldEditable(row.id, 'estado') ? (
                         <select
-                          value={row.estado || 'Cuarentena'}
+                          value={estadoSelectValue(row.estado)}
                           onChange={(e) => updateRowEstado(row.id, e.target.value)}
                           onClick={(e) => e.stopPropagation()}
                           aria-label="Estado"
                         >
-                          {ESTADOS.map((estado) => (
+                          {estados.map((estado) => (
                             <option key={estado} value={estado}>
                               {estado}
                             </option>
@@ -1446,7 +1493,7 @@ export default function Main1({
                   </div>
                   <div className="dashboard-panel-item">
                     <span>Estado</span>
-                    <strong className={`dashboard-panel-estado${getEstadoClass(selectedRow.estado)}`}>
+                    <strong className={`dashboard-panel-estado${estadoClass(selectedRow.estado)}`}>
                       {selectedRow.estado || '—'}
                     </strong>
                   </div>
@@ -1550,6 +1597,41 @@ export default function Main1({
                     <span>N/S</span>
                     <strong>{getRowField(selectedRow, NS_FIELD_INDEX) || '—'}</strong>
                   </div>
+                  <div className="dashboard-panel-item dashboard-panel-box">
+                    <span>Inspecciones</span>
+                    <strong>{countInspecciones(selectedRow)}</strong>
+                    <em className="dashboard-panel-box-hint">
+                      {countInspecciones(selectedRow) === 1
+                        ? 'registro en antecedentes'
+                        : 'registros en antecedentes'}
+                    </em>
+                  </div>
+                  <div className="dashboard-panel-item dashboard-panel-box">
+                    <span>Aeronave instalada</span>
+                    {canEdit && !readOnly && !editCostoOnly ? (
+                      <select
+                        value={selectedRow.aeronaveInstalada ?? ''}
+                        onChange={(e) =>
+                          updateRowAeronave(selectedRow.id, e.target.value)
+                        }
+                        aria-label="Aeronave instalada por matrícula"
+                      >
+                        <option value="">Seleccionar matrícula</option>
+                        {aeronavesOptions.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <strong>{selectedRow.aeronaveInstalada || '—'}</strong>
+                    )}
+                    {aeronavesOptions.length === 0 ? (
+                      <em className="dashboard-panel-box-hint">
+                        Registra aeronaves en el módulo Aeronaves
+                      </em>
+                    ) : null}
+                  </div>
                 </div>
                 <div className="dashboard-panel-description">
                   <span>Descripción</span>
@@ -1615,7 +1697,7 @@ export default function Main1({
                                 </span>
                                 <span>
                                   Estado
-                                  <b className={getEstadoClass(reporte.estado).trim()}>
+                                  <b className={estadoClass(reporte.estado).trim()}>
                                     {displayValue(reporte.estado)}
                                   </b>
                                 </span>

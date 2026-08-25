@@ -24,7 +24,7 @@ npm install
 npm run dev
 ```
 
-Abre **http://localhost:5173/**
+Abre **http://localhost:5200/**
 
 ***Para parar el servidor: `Ctrl + C` en la terminal.
 

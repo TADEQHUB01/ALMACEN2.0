@@ -1,0 +1,866 @@
+body:has(.aeronaves-page) #root {
+
+  width: 100%;
+
+  max-width: none;
+
+  margin: 0;
+
+  border: none;
+
+}
+
+
+
+.aeronaves-page .aeronaves-dashboard {
+
+  display: flex;
+
+  flex-direction: column;
+
+  height: calc(100vh - 150px - 1rem);
+
+  max-height: calc(100vh - 150px - 1rem);
+
+  overflow: hidden;
+
+}
+
+
+
+.aeronaves-page .aeronaves-dashboard-content {
+
+  flex: 1;
+
+  min-height: 0;
+
+  display: flex;
+
+  flex-direction: column;
+
+  overflow: hidden;
+
+}
+
+
+
+.aeronaves-page .aeronaves-toolbar {
+
+  flex-shrink: 0;
+
+}
+
+
+
+.aeronaves-page .aeronaves-toolbar-left {
+
+  flex-wrap: wrap;
+
+}
+
+
+
+.aeronaves-page .aeronaves-selector-box {
+
+  min-width: 11rem;
+
+  max-width: 16rem;
+
+}
+
+
+
+.aeronaves-page .aeronaves-selector {
+
+  width: 100%;
+
+  border: none;
+
+  background: transparent;
+
+  font: inherit;
+
+  font-size: 0.92rem;
+
+  font-weight: 700;
+
+  color: #671223;
+
+  padding: 0;
+
+  cursor: pointer;
+
+  outline: none;
+
+}
+
+
+
+.aeronaves-page .aeronaves-save-btn:disabled {
+
+  opacity: 0.45;
+
+  cursor: not-allowed;
+
+}
+
+
+
+.aeronaves-page .aeronaves-saved-box strong {
+
+  color: #2c833c;
+
+}
+
+
+
+.aeronaves-page .aeronaves-panels {
+
+  flex: 1;
+
+  min-height: 0;
+
+  display: flex;
+
+  flex-direction: column;
+
+  gap: 0.75rem;
+
+  overflow: hidden;
+
+}
+
+
+
+.aeronaves-page .aeronaves-panel-info {
+  flex: 0 0 auto;
+  max-height: none;
+}
+
+
+
+.aeronaves-page .aeronaves-panel-info.minimized {
+
+  padding-bottom: 0.75rem;
+
+}
+
+
+
+.aeronaves-page .aeronaves-panel-info-head {
+
+  display: flex;
+
+  align-items: center;
+
+  justify-content: space-between;
+
+  gap: 0.65rem;
+
+  margin-bottom: 0.75rem;
+
+}
+
+
+
+.aeronaves-page .aeronaves-panel-info.minimized .aeronaves-panel-info-head {
+
+  margin-bottom: 0.55rem;
+
+}
+
+
+
+.aeronaves-page .aeronaves-panel-info-title-wrap {
+
+  display: flex;
+
+  align-items: center;
+
+  gap: 0.65rem;
+
+  min-width: 0;
+
+  flex-wrap: wrap;
+
+}
+
+
+
+.aeronaves-page .aeronaves-panel-info-head h2 {
+
+  margin: 0;
+
+}
+
+
+
+.aeronaves-page .aeronaves-panel-matricula {
+
+  font-size: 0.9rem;
+
+  font-weight: 700;
+
+  color: #671223;
+
+  padding: 0.15rem 0.55rem;
+
+  border-radius: 999px;
+
+  background: rgb(103 18 35 / 8%);
+
+}
+
+
+
+.aeronaves-page .aeronaves-panel-toggle {
+
+  flex-shrink: 0;
+
+  margin-left: auto;
+
+}
+
+
+
+.aeronaves-page .aeronaves-summary-chips {
+
+  display: flex;
+
+  flex-wrap: wrap;
+
+  gap: 0.4rem;
+
+}
+
+
+
+.aeronaves-page .aeronaves-chip {
+
+  display: inline-flex;
+
+  align-items: center;
+
+  padding: 0.25rem 0.6rem;
+
+  border-radius: 999px;
+
+  border: 1px solid rgb(192 176 125 / 55%);
+
+  background: rgb(192 176 125 / 12%);
+
+  font-size: 0.78rem;
+
+  font-weight: 700;
+
+  color: #222120;
+
+}
+
+
+
+.aeronaves-page .aeronaves-chip-muted {
+
+  color: #666;
+
+  font-weight: 600;
+
+  border-style: dashed;
+
+}
+
+
+
+.aeronaves-page .aeronaves-chip-estado {
+
+  border-width: 2px;
+
+  background: #faf8f3;
+
+}
+
+
+
+.aeronaves-page .aeronaves-chip-estado.estado-uso {
+
+  border-color: #2c833c;
+
+  color: #2c833c;
+
+}
+
+
+
+.aeronaves-page .aeronaves-chip-estado.estado-inspeccion {
+
+  border-color: #f6c94c;
+
+  color: #c79212;
+
+}
+
+
+
+.aeronaves-page .aeronaves-chip-estado.estado-critico {
+
+  border-color: #e02b2b;
+
+  color: #e02b2b;
+
+}
+
+
+
+.aeronaves-page .aeronaves-chip-count {
+
+  color: #671223;
+
+  background: rgb(103 18 35 / 8%);
+
+  border-color: rgb(103 18 35 / 18%);
+
+}
+
+
+
+.aeronaves-page .aeronaves-panel-componentes {
+
+  flex: 1 1 auto;
+
+  min-height: 0;
+
+  overflow: hidden;
+
+}
+
+
+
+.aeronaves-page .aeronaves-panel {
+
+  display: flex;
+
+  flex-direction: column;
+
+  border: 2px solid #c0b07d;
+
+  border-radius: 10px;
+
+  background: #fff;
+
+  padding: 0.85rem 0.9rem;
+
+  box-sizing: border-box;
+
+  overflow: hidden;
+
+}
+
+
+
+.aeronaves-page .aeronaves-panel h2 {
+
+  margin: 0;
+
+  font-size: 1.05rem;
+
+  font-weight: 700;
+
+  color: #671223;
+
+  text-align: left;
+
+}
+
+
+
+.aeronaves-page .aeronaves-panel-head {
+
+  display: flex;
+
+  align-items: center;
+
+  justify-content: space-between;
+
+  gap: 0.5rem;
+
+  margin-bottom: 0.65rem;
+
+  flex-wrap: wrap;
+
+  flex-shrink: 0;
+
+}
+
+
+
+.aeronaves-page .aeronaves-panel-head-main {
+
+  display: flex;
+
+  align-items: center;
+
+  gap: 0.45rem;
+
+}
+
+
+
+.aeronaves-page .aeronaves-count-badge {
+
+  display: inline-flex;
+
+  align-items: center;
+
+  justify-content: center;
+
+  min-width: 1.45rem;
+
+  height: 1.45rem;
+
+  padding: 0 0.35rem;
+
+  border-radius: 999px;
+
+  background: #671223;
+
+  color: #fff;
+
+  font-size: 0.72rem;
+
+  font-weight: 700;
+
+}
+
+
+
+.aeronaves-page .aeronaves-panel-subtitle {
+
+  font-size: 0.72rem;
+
+  font-weight: 600;
+
+  color: #666;
+
+}
+
+
+
+.aeronaves-page .aeronaves-componentes-head-instalados,
+
+.aeronaves-page .aeronaves-componente-row-readonly {
+
+  display: grid;
+
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr) minmax(0, 0.75fr) minmax(0, 0.75fr) minmax(0, 0.55fr);
+
+  gap: 0.45rem;
+
+  align-items: center;
+
+}
+
+
+
+.aeronaves-page .aeronaves-componente-row-readonly span {
+
+  font-size: 0.86rem;
+
+  font-weight: 600;
+
+  color: #222120;
+
+  text-align: left;
+
+  min-width: 0;
+
+  word-break: break-word;
+
+}
+
+
+
+.aeronaves-page .aeronaves-componente-nombre {
+
+  font-weight: 700;
+
+}
+
+
+
+.aeronaves-page .aeronaves-componente-horas {
+
+  font-variant-numeric: tabular-nums;
+
+}
+
+
+
+.aeronaves-page .aeronaves-componente-row-readonly .dashboard-cell.estado-col {
+
+  justify-content: flex-start;
+
+  font-weight: 700;
+
+  min-height: 2rem;
+
+}
+
+
+
+.aeronaves-page .aeronaves-componentes-empty {
+
+  margin: 0;
+
+  padding: 1.5rem 0.75rem;
+
+  text-align: center;
+
+  border: 1px dashed rgb(192 176 125 / 45%);
+
+  border-radius: 8px;
+
+  background: rgb(192 176 125 / 6%);
+
+}
+
+
+
+.aeronaves-page .aeronaves-componentes-empty p {
+
+  margin: 0;
+
+  font-size: 0.88rem;
+
+  color: #444;
+
+  font-weight: 600;
+
+}
+
+
+
+.aeronaves-page .aeronaves-empty-hint {
+
+  margin-top: 0.45rem !important;
+
+  font-size: 0.78rem !important;
+
+  font-weight: 500 !important;
+
+  color: #777 !important;
+
+}
+
+
+
+.aeronaves-page .aeronaves-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem 0.75rem;
+  padding-right: 0.15rem;
+}
+
+
+
+.aeronaves-page .aeronaves-form label {
+
+  display: flex;
+
+  flex-direction: column;
+
+  gap: 0.25rem;
+
+  font-size: 0.78rem;
+
+  font-weight: 700;
+
+  color: #222120;
+
+  text-align: left;
+
+}
+
+
+
+.aeronaves-page .aeronaves-form-highlight input {
+
+  font-weight: 700;
+
+  color: #671223;
+
+}
+
+
+
+.aeronaves-page .aeronaves-form-full {
+
+  grid-column: 1 / -1;
+
+}
+
+
+
+.aeronaves-page .aeronaves-form input,
+
+.aeronaves-page .aeronaves-form select,
+
+.aeronaves-page .aeronaves-form textarea {
+
+  width: 100%;
+
+  box-sizing: border-box;
+
+  border: 1px solid #c0b07d;
+
+  border-radius: 8px;
+
+  padding: 0.45rem 0.55rem;
+
+  font: inherit;
+
+  font-size: 0.88rem;
+
+  color: #222120;
+
+  background: #fff;
+
+}
+
+
+
+.aeronaves-page .aeronaves-estado-select.estado-uso {
+
+  border-color: #2c833c;
+
+  background: rgb(44 131 60 / 8%);
+
+  color: #2c833c;
+
+  font-weight: 700;
+
+}
+
+
+
+.aeronaves-page .aeronaves-estado-select.estado-inspeccion {
+
+  border-color: #f6c94c;
+
+  background: rgb(246 201 76 / 12%);
+
+  color: #c79212;
+
+  font-weight: 700;
+
+}
+
+
+
+.aeronaves-page .aeronaves-estado-select.estado-critico {
+
+  border-color: #e02b2b;
+
+  background: rgb(224 43 43 / 8%);
+
+  color: #e02b2b;
+
+  font-weight: 700;
+
+}
+
+
+
+.aeronaves-page .aeronaves-form textarea {
+
+  resize: vertical;
+
+  min-height: 4.5rem;
+
+}
+
+
+
+.aeronaves-page .aeronaves-componentes-form {
+
+  flex: 1;
+
+  display: flex;
+
+  flex-direction: column;
+
+  min-height: 0;
+
+  overflow: hidden;
+
+}
+
+
+
+.aeronaves-page .aeronaves-componentes-head {
+
+  flex-shrink: 0;
+
+  margin-bottom: 0.45rem;
+
+  padding: 0.35rem 0.65rem;
+
+  font-size: 0.68rem;
+
+  font-weight: 700;
+
+  color: #671223;
+
+  text-transform: uppercase;
+
+  letter-spacing: 0.04em;
+
+  background: rgb(192 176 125 / 14%);
+
+  border-radius: 8px;
+
+  position: sticky;
+
+  top: 0;
+
+  z-index: 1;
+
+}
+
+
+
+.aeronaves-page .aeronaves-componentes-head span {
+
+  text-align: left;
+
+}
+
+
+
+.aeronaves-page .aeronaves-componentes-list {
+
+  flex: 1;
+
+  min-height: 0;
+
+  overflow-y: auto;
+
+  display: flex;
+
+  flex-direction: column;
+
+  gap: 0.4rem;
+
+  padding-right: 0.15rem;
+
+}
+
+
+
+.aeronaves-page .aeronaves-componente-row-readonly {
+
+  padding: 0.5rem 0.65rem;
+
+  border-radius: 8px;
+
+  background: #faf8f3;
+
+  border: 1px solid rgb(192 176 125 / 30%);
+
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+}
+
+
+
+.aeronaves-page .aeronaves-componente-row-readonly:hover {
+
+  border-color: rgb(192 176 125 / 55%);
+
+  box-shadow: 0 1px 4px rgb(34 33 32 / 6%);
+
+}
+
+
+
+@media (min-width: 768px) {
+  .aeronaves-page .aeronaves-form {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .aeronaves-page .aeronaves-form {
+    grid-template-columns: 1fr;
+  }
+
+  .aeronaves-page .aeronaves-toolbar-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+
+
+@media (max-width: 640px) {
+
+  .aeronaves-page .aeronaves-componentes-head-instalados {
+
+    display: none;
+
+  }
+
+
+
+  .aeronaves-page .aeronaves-componente-row-readonly {
+
+    grid-template-columns: 1fr;
+
+    gap: 0.3rem;
+
+  }
+
+
+
+  .aeronaves-page .aeronaves-componente-row-readonly span::before {
+
+    display: inline-block;
+
+    min-width: 5.5rem;
+
+    margin-right: 0.35rem;
+
+    font-size: 0.68rem;
+
+    font-weight: 700;
+
+    color: #671223;
+
+    text-transform: uppercase;
+
+  }
+
+
+
+  .aeronaves-page .aeronaves-componente-row-readonly span:nth-child(1)::before { content: 'Componente'; }
+
+  .aeronaves-page .aeronaves-componente-row-readonly span:nth-child(2)::before { content: 'Estado'; }
+
+  .aeronaves-page .aeronaves-componente-row-readonly span:nth-child(3)::before { content: 'N/P'; }
+
+  .aeronaves-page .aeronaves-componente-row-readonly span:nth-child(4)::before { content: 'N/S'; }
+
+  .aeronaves-page .aeronaves-componente-row-readonly span:nth-child(5)::before { content: 'Horas'; }
+
+
+
+  .aeronaves-page .aeronaves-selector-box {
+
+    max-width: none;
+
+    width: 100%;
+
+  }
+
+}
+
+
