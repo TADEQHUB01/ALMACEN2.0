@@ -58,7 +58,7 @@ body:has(.main2-page) #root {
   width: 36px;
   height: 36px;
   padding: 0;
-  border: 2px solid #C0B07D;
+  border: 2px solid var(--trim);
   border-radius: 6px;
   background: #fff;
   font-size: 1rem;
@@ -73,7 +73,7 @@ body:has(.main2-page) #root {
 }
 
 .main2-page .subpage-box.active {
-  background: #C0B07D;
+  background: var(--trim);
   color: #fff;
 }
 
@@ -83,7 +83,7 @@ body:has(.main2-page) #root {
   left: 0;
   width: 100%;
   height: 150px;
-  background: #671223;
+  background: var(--header-bg);
   box-sizing: border-box;
   z-index: 10;
   overflow: visible;
@@ -109,7 +109,7 @@ body:has(.main2-page) #root {
 
 .main2-page .header-btn img {
   display: block;
-  height: 80px;
+  height: 48px;
   width: auto;
   object-fit: contain;
 }
@@ -122,12 +122,7 @@ body:has(.main2-page) #root {
   width: 160px;
   min-height: 62px;
   box-sizing: border-box;
-  background: rgba(233, 213, 171, 0.24);
-  border-radius: 16px;
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
-  backdrop-filter: blur(7.4px);
-  -webkit-backdrop-filter: blur(7.4px);
-  border: 1px solid rgba(233, 213, 171, 0.3);
+  border-radius: 18px;
   padding: 12px 0;
   overflow: visible;
 }
@@ -135,14 +130,17 @@ body:has(.main2-page) #root {
 .main2-page .header-popup::before {
   content: "";
   position: absolute;
-  top: -10px;
+  top: -7px;
   left: 50%;
-  transform: translateX(-50%);
-  width: 0;
-  height: 0;
-  border-left: 10px solid transparent;
-  border-right: 10px solid transparent;
-  border-bottom: 10px solid rgba(233, 213, 171, 0.45);
+  width: 14px;
+  height: 14px;
+  transform: translateX(-50%) rotate(45deg);
+  background: rgb(255 255 255 / 28%);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-left: 1px solid var(--glass-border);
+  border-top: 1px solid var(--glass-border);
+  box-shadow: -2px -2px 10px rgb(0 0 0 / 6%);
 }
 
 .main2-page .header-popup-title {
@@ -150,8 +148,8 @@ body:has(.main2-page) #root {
   padding: 0 12px 8px;
   font-size: 14px;
   font-weight: 600;
-  color: #671223;
-  border-bottom: 1px solid rgba(103, 18, 35, 0.2);
+  color: var(--brand);
+  border-bottom: 1px solid var(--brand-line);
 }
 
 .main2-page .header-popup ul {
@@ -168,14 +166,17 @@ body:has(.main2-page) #root {
 }
 
 .main2-page .header-popup li:hover {
-  background: rgba(103, 18, 35, 0.1);
+  background: var(--brand-shadow);
 }
 
 .main2-page .gobierno-logo {
   position: relative;
-  height: 56px;
+  height: 52px;
   width: auto;
+  max-width: 140px;
   object-fit: contain;
+  background: #fff;
+  padding: 2px 4px;
   border-radius: 12px;
   z-index: 11;
 }

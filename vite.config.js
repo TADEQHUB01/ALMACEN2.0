@@ -3,13 +3,15 @@ import react from '@vitejs/plugin-react'
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: './',
   plugins: [
     react(),
   ],
   server: {
-    host: '127.0.0.1',
+    host: true,
     port: 5200,
     strictPort: false,
+    allowedHosts: ['.trycloudflare.com', '.loca.lt', '.ts.net'],
     open: true,
     proxy: {
       '/api': {

@@ -1,0 +1,97 @@
+.demo-banner {
+  position: fixed;
+  bottom: 0.35rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  background: var(--brand-overlay);
+  border: 1px solid var(--trim-line);
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  text-align: center;
+  color: var(--ink-on-brand);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.22rem 0.75rem;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.demo-notice-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(34, 33, 32, 0.45);
+  padding: 1.25rem;
+  box-sizing: border-box;
+}
+
+.demo-notice-card {
+  width: min(22rem, 100%);
+  background: #fff;
+  border: 2px solid var(--trim);
+  border-radius: 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  padding: 1.25rem 1.35rem 1.15rem;
+  text-align: center;
+  color: #222120;
+}
+
+.demo-notice-card h2 {
+  margin: 0 0 0.55rem;
+  font-size: 1.2rem;
+  color: var(--brand);
+}
+
+.demo-notice-card p {
+  margin: 0 0 1rem;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.demo-notice-card button {
+  border: 2px solid var(--trim);
+  border-radius: 8px;
+  background: var(--brand);
+  color: var(--ink-on-brand);
+  font: inherit;
+  font-weight: 700;
+  padding: 0.4rem 1.1rem;
+  cursor: pointer;
+}
+
+.license-expired-page {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--brand);
+  color: var(--ink-on-brand);
+  padding: 2rem;
+  box-sizing: border-box;
+}
+
+.license-expired-card {
+  max-width: 28rem;
+  text-align: center;
+}
+
+.license-expired-card h1 {
+  margin: 0 0 0.75rem;
+  font-size: 1.7rem;
+  letter-spacing: 0.04em;
+}
+
+.license-expired-card p {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--ink-on-brand-soft);
+}

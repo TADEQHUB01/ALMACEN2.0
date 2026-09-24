@@ -12,7 +12,7 @@
   gap: 0.05rem;
   min-width: 8.5rem;
   padding: 0.3rem 0.75rem;
-  border: 2px solid #C0B07D;
+  border: 2px solid var(--trim);
   border-radius: 8px;
   background: #fff;
   box-sizing: border-box;
@@ -28,7 +28,7 @@
 .ordenes-page .fecha-hoy-box strong {
   font-size: 0.95rem;
   font-weight: 700;
-  color: #671223;
+  color: var(--brand);
   line-height: 1.2;
 }
 .ordenes-page .dashboard-grid-header,
@@ -39,13 +39,14 @@
 .ordenes-page .dashboard-grid-header,
 .ordenes-page .dashboard-grid-row {
   grid-template-columns:
-    minmax(4.25rem, 0.5fr)
+    minmax(4.25rem, 0.45fr)
+    minmax(6.5rem, 0.7fr)
     minmax(0, 1.3fr)
-    minmax(0, 1.2fr)
+    minmax(0, 1.1fr)
+    minmax(0, 0.65fr)
     minmax(0, 0.7fr)
-    minmax(0, 0.75fr)
-    minmax(0, 0.85fr)
-    minmax(0, 0.9fr);
+    minmax(0, 0.8fr)
+    minmax(0, 0.85fr);
   grid-template-rows: minmax(2.35rem, auto);
   column-gap: 0.35rem;
   row-gap: 0;

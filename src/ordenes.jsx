@@ -1,16 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
-import gobiernoLogo from './assets/GOBIERNO.jpg'
+import aviaMintLogo from './assets/aviamint-logo.png'
 import loginIcon from './assets/login.svg'
 import lupaIcon from './assets/Lupasvg.svg'
-import { formatFechaHoy, stampMexico, getSyncedDate, useInternetMexicoTime } from './internetTime.js'
+import { formatFechaHoy, formatFechaHoraMexico, stampMexico, getSyncedDate, useInternetMexicoTime } from './internetTime.js'
 import {
   COMPRAS_STORAGE_KEY,
+  EMS_STORAGE_KEY,
   PEDIR_STORAGE_KEY,
   PIEZAS_STORAGE_KEY,
+  emsOrdenKey,
   piezaOrdenKey,
   samePiezaOrden,
 } from './almacenStorage.js'
+import { loadEmsOrdenes } from './emsStock.js'
+import { BRAND_HEX, ENABLE_EMS, TRIM_HEX } from './appConfig.js'
+import { downloadOrdenesPdf } from './ordenesPdf.js'
+import { fetchComponentes } from './componentesApi.js'
 import { NOTIF_TIPOS, postNotificacion } from './notificacionesApi.js'
+import { HeaderPerfilMenuItem } from './perfil.jsx'
 import './main3.css'
 import './ordenes.css'
 
@@ -23,11 +30,17 @@ const COMPRAS_COMPONENTE_INDEX = 0
 const COMPRAS_MARCA_INDEX = 1
 const COMPRAS_PZ_INDEX = 3
 const ROWS_PER_PAGE = 16
-const GRID_HEADERS = ['ID', 'Componente', 'Fabricante', 'Stock', 'Min stock', 'A pedir', 'Estado']
-const CSV_HEADERS = ['ID', 'Componente', 'Fabricante', 'N/P', 'Stock', 'Min stock', 'A pedir', 'Estado']
-const INITIAL_PIEZAS = [
-  { id: 1, estado: 'Cuarentena', descripcion: '', minStock: 0, fields: ['10', '', '', '', '', ''] },
-  { id: 2, estado: 'Inspección', descripcion: '', minStock: 0, fields: ['25', '', '', '', '', ''] },
+const GRID_HEADERS = ['ID', 'Área', 'Componente', 'Fabricante', 'Stock', 'Min stock', 'A pedir', 'Estado']
+const CSV_HEADERS = [
+  'ID',
+  'Área',
+  'Artículo',
+  'Marca / fabricante',
+  'Empaque / N/P',
+  'Stock actual',
+  'Stock mínimo',
+  'Piezas a pedir',
+  'Estado',
 ]
 
 const parseStock = (value) => {
@@ -37,10 +50,14 @@ const parseStock = (value) => {
 
 const getRowField = (row, index) => row.fields?.[index] ?? ''
 
+const FIELD_COUNT = 11
 const getStockValue = (row) => {
+  if (row?.stock != null && String(row.stock).trim() !== '') {
+    return parseStock(row.stock)
+  }
   const fields = Array.isArray(row.fields) ? row.fields : []
-  const index = fields.length <= 5 ? 2 : STOCK_FIELD_INDEX
-  return parseStock(fields[index])
+  if (fields.length <= 5) return parseStock(fields[2])
+  return parseStock(fields[STOCK_FIELD_INDEX])
 }
 
 const isStockLow = (row, stock = getStockValue(row)) => {
@@ -99,15 +116,18 @@ const pushOrdenesToCompras = (ordenes, now = new Date()) => {
 
   toBuy.forEach((orden) => {
     const estado = orden.bajo ? 'urgente' : 'pendeinte'
-    const piezaId = Number(orden.id)
-    const ordenKey = piezaOrdenKey(piezaId)
+    const isEms = orden.origen === 'ems'
+    const piezaId = isEms ? null : Number(orden.id)
+    const ordenKey = isEms ? emsOrdenKey(orden.emsId) : piezaOrdenKey(piezaId)
     const fields = padCompraFields()
     fields[COMPRAS_COMPONENTE_INDEX] = orden.componente || ''
     fields[COMPRAS_MARCA_INDEX] = orden.fabricante || ''
     fields[COMPRAS_PZ_INDEX] = String(orden.aPedir)
 
-    const existing = compras.find(
-      (row) => samePiezaOrden(row, piezaId) && pendingLike(row.estado)
+    const existing = compras.find((row) =>
+      isEms
+        ? String(row.ordenKey ?? '') === ordenKey && pendingLike(row.estado)
+        : samePiezaOrden(row, piezaId) && pendingLike(row.estado)
     )
 
     if (existing) {
@@ -131,6 +151,7 @@ const pushOrdenesToCompras = (ordenes, now = new Date()) => {
       id: nextId,
       piezaId,
       ordenKey,
+      origen: isEms ? 'ems' : 'pieza',
       estado,
       urgenteDesde: estado === 'urgente' ? stampIso : '',
       descripcion: '',
@@ -147,12 +168,12 @@ const pushOrdenesToCompras = (ordenes, now = new Date()) => {
 const loadPiezas = () => {
   try {
     const raw = localStorage.getItem(PIEZAS_STORAGE_KEY)
-    if (!raw) return INITIAL_PIEZAS
+    if (!raw) return []
     const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_PIEZAS
+    if (!Array.isArray(parsed)) return []
     return parsed.map((row) => {
       const fields = Array.isArray(row.fields) ? [...row.fields] : []
-      while (fields.length < 9) fields.push('')
+      while (fields.length < FIELD_COUNT) fields.push('')
       return {
         ...row,
         fields,
@@ -160,7 +181,7 @@ const loadPiezas = () => {
       }
     })
   } catch {
-    return INITIAL_PIEZAS
+    return []
   }
 }
 
@@ -176,6 +197,8 @@ const toOrden = (row, pedirMap = {}) => {
 
   return {
     id: row.id,
+    area: 'Almacén',
+    origen: 'almacen',
     componente: String(getRowField(row, COMPONENTE_FIELD_INDEX) ?? '').trim(),
     fabricante: String(getRowField(row, FABRICANTE_FIELD_INDEX) ?? '').trim(),
     np: String(getRowField(row, NP_FIELD_INDEX) ?? '').trim(),
@@ -188,11 +211,23 @@ const toOrden = (row, pedirMap = {}) => {
   }
 }
 
+const sourceIndex = (row) => {
+  const value = Number(row.emsId ?? row.id)
+  return Number.isFinite(value) ? value : Number.MAX_SAFE_INTEGER
+}
+
 const generateOrdenes = () => {
   const pedirMap = loadPedirMap()
-  return loadPiezas()
-    .map((row) => toOrden(row, pedirMap))
-    .sort((a, b) => Number(b.bajo) - Number(a.bajo) || a.id - b.id)
+  const piezas = loadPiezas().map((row) => toOrden(row, pedirMap))
+  const ems = ENABLE_EMS ? loadEmsOrdenes() : []
+  const merged = [...piezas, ...ems].sort((a, b) => {
+    const byBajo = Number(b.bajo) - Number(a.bajo)
+    if (byBajo !== 0) return byBajo
+    const byArea = String(a.area || '').localeCompare(String(b.area || ''), 'es')
+    if (byArea !== 0) return byArea
+    return sourceIndex(a) - sourceIndex(b)
+  })
+  return merged.map((row, index) => ({ ...row, folio: index + 1 }))
 }
 
 const escapeCsvValue = (value) => {
@@ -203,24 +238,57 @@ const escapeCsvValue = (value) => {
   return text
 }
 
+const csvRow = (cells) => cells.map(escapeCsvValue).join(',')
+
+const csvMarca = (row) => {
+  const value = String(row.fabricante ?? '').trim()
+  if (value) return value
+  return row.origen === 'ems' ? 'N/A' : ''
+}
+
+const csvEstado = (row) => (row.bajo ? 'Stock bajo' : 'En rango')
+
 const buildOrdenesCsv = (rows) => {
+  const dataRows = [...rows].sort((a, b) => Number(a.folio ?? 0) - Number(b.folio ?? 0))
+  const lowCount = dataRows.filter((row) => row.bajo).length
+  const pedirTotal = dataRows.reduce((sum, row) => sum + parseStock(row.aPedir), 0)
+  const almacenCount = dataRows.filter((row) => row.origen !== 'ems').length
+  const emsCount = dataRows.filter((row) => row.origen === 'ems').length
+  const now = getSyncedDate() || new Date()
+
   const lines = [
-    CSV_HEADERS.join(','),
-    ...rows.map((row) =>
-      [
-        row.id,
-        row.componente,
-        row.fabricante,
-        row.np,
-        row.stock,
-        row.minStock,
-        row.aPedir,
-        row.bajo ? 'Stock bajo' : 'En rango',
-      ]
-        .map(escapeCsvValue)
-        .join(',')
+    csvRow(['Reporte de órdenes — Almacén 2.0']),
+    csvRow([`Exportado: ${formatFechaHoraMexico(now)}`]),
+    csvRow([`Registros: ${dataRows.length}`]),
+    csvRow([
+      ENABLE_EMS
+        ? 'El ID es el índice de esta tabla (1, 2, 3…). El área indica si viene de Almacén o de EMS.'
+        : 'El ID es el índice de esta tabla (1, 2, 3…).',
+    ]),
+    '',
+    csvRow(CSV_HEADERS),
+    ...dataRows.map((row) =>
+      csvRow([
+        row.folio ?? '',
+        row.area || 'Almacén',
+        row.componente || '',
+        csvMarca(row),
+        row.np || '',
+        String(parseStock(row.stock)),
+        String(parseStock(row.minStock)),
+        String(parseStock(row.aPedir)),
+        csvEstado(row),
+      ])
     ),
+    '',
+    csvRow(['Resumen']),
+    csvRow(['Órdenes listadas', String(dataRows.length)]),
+    csvRow(['Con stock bajo', String(lowCount)]),
+    csvRow(['Piezas a pedir', String(pedirTotal)]),
+    csvRow(['De Almacén', String(almacenCount)]),
+    ...(ENABLE_EMS ? [csvRow(['De EMS', String(emsCount)])] : []),
   ]
+
   return `\uFEFF${lines.join('\r\n')}`
 }
 
@@ -228,10 +296,10 @@ const downloadOrdenesCsv = (rows) => {
   const blob = new Blob([buildOrdenesCsv(rows)], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
-  const now = new Date()
-  const stamp = `${String(now.getDate()).padStart(2, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getFullYear()).slice(-2)}`
+  const now = getSyncedDate() || new Date()
+  const stamp = formatFechaHoy(now).replaceAll('/', '-')
   link.href = url
-  link.download = `ordenes-${stamp}.csv`
+  link.download = `ordenes-almacen2_${stamp}.csv`
   document.body.appendChild(link)
   link.click()
   link.remove()
@@ -241,13 +309,21 @@ const downloadOrdenesCsv = (rows) => {
 const rowMatchesFilter = (row, filter) => {
   if (!filter) return true
 
-  return [String(row.id), row.componente, row.fabricante, String(row.stock), String(row.minStock), String(row.aPedir), row.bajo ? 'stock bajo' : 'en rango']
+  return [String(row.folio ?? row.emsId ?? row.id), row.area || 'Almacén', row.componente, row.fabricante, String(row.stock), String(row.minStock), String(row.aPedir), row.bajo ? 'stock bajo' : 'en rango']
     .join(' ')
     .toLowerCase()
     .includes(filter)
 }
 
-export default function Ordenes({ onLogout, onBack, onOpenStock }) {
+export default function Ordenes({
+  onLogout,
+  onBack,
+  onOpenStock,
+  onOpenEntradas,
+  onOpenPerfil,
+  perfilMenuLabel = 'Perfil',
+  username = '',
+}) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [activePage, setActivePage] = useState(1)
   const [filterOpen, setFilterOpen] = useState(false)
@@ -396,15 +472,41 @@ export default function Ordenes({ onLogout, onBack, onOpenStock }) {
   }, [activePage, totalPages])
 
   useEffect(() => {
+    let cancelled = false
+
+    fetchComponentes()
+      .then((data) => {
+        if (cancelled || !Array.isArray(data)) return
+        localStorage.setItem(PIEZAS_STORAGE_KEY, JSON.stringify(data))
+        refreshOrdenes()
+      })
+      .catch(() => {})
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
     const handleStorage = (event) => {
-      if (event.key && event.key !== PIEZAS_STORAGE_KEY) return
+      if (
+        event.key &&
+        event.key !== PIEZAS_STORAGE_KEY &&
+        (!ENABLE_EMS || event.key !== EMS_STORAGE_KEY)
+      ) {
+        return
+      }
       refreshOrdenes()
     }
 
     window.addEventListener('storage', handleStorage)
+    if (ENABLE_EMS) {
+      window.addEventListener('almacen2-ems-updated', refreshOrdenes)
+    }
     window.addEventListener('focus', refreshOrdenes)
     return () => {
       window.removeEventListener('storage', handleStorage)
+      window.removeEventListener('almacen2-ems-updated', refreshOrdenes)
       window.removeEventListener('focus', refreshOrdenes)
     }
   }, [])
@@ -423,16 +525,45 @@ export default function Ordenes({ onLogout, onBack, onOpenStock }) {
             <img src={loginIcon} alt="" />
           </button>
           {menuOpen && (
-            <div className="header-popup">
+            <div className={`header-popup${onOpenPerfil ? ' header-popup-wide' : ''}`}>
               <p className="header-popup-title">Menú</p>
               <ul>
-                <li>Perfil</li>
+                {onOpenPerfil ? (
+                  <HeaderPerfilMenuItem
+                    username={username}
+                    label={perfilMenuLabel}
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onOpenPerfil()
+                    }}
+                  />
+                ) : null}
+                {onBack ? (
+                  <li
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onBack()
+                    }}
+                  >
+                    Compras
+                  </li>
+                ) : null}
+                {onOpenStock ? (
+                  <li
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onOpenStock()
+                    }}
+                  >
+                    Stock
+                  </li>
+                ) : null}
                 <li onClick={onLogout}>Cerrar sesión</li>
               </ul>
             </div>
           )}
         </div>
-        <img className="gobierno-logo" src={gobiernoLogo} alt="Gobierno" />
+        <img className="gobierno-logo" src={aviaMintLogo} alt="AviaMint" />
       </header>
       <main className="dashboard">
         <div className="dashboard-content">
@@ -481,11 +612,25 @@ export default function Ordenes({ onLogout, onBack, onOpenStock }) {
               <button type="button" className="admin-action-box" onClick={() => downloadOrdenesCsv(rows)}>
                 Descargar CSV
               </button>
-              <button type="button" className="admin-action-box" onClick={onBack}>
-                Compras
-              </button>
-              <button type="button" className="admin-action-box" onClick={() => onOpenStock?.()}>
-                Stock
+              <button
+                type="button"
+                className="admin-action-box"
+                onClick={() => {
+                  const now = getSyncedDate() || new Date()
+                  downloadOrdenesPdf({
+                    rows: paginatedRows,
+                    page: activePage,
+                    totalPages,
+                    parseStock,
+                    exportedAt: formatFechaHoraMexico(now),
+                    fileStamp: formatFechaHoy(now).replaceAll('/', '-'),
+                    brandHex: BRAND_HEX,
+                    trimHex: TRIM_HEX,
+                    enableEms: ENABLE_EMS,
+                  })
+                }}
+              >
+                Descargar PDF
               </button>
             </div>
           </div>
@@ -509,9 +654,10 @@ export default function Ordenes({ onLogout, onBack, onOpenStock }) {
                       setSelectedRowId((current) => (current === row.id ? null : row.id))
                     }
                   >
-                    <div className="dashboard-cell number">{row.id}</div>
+                    <div className="dashboard-cell number">{row.folio}</div>
+                    <div className="dashboard-cell">{row.area || 'Almacén'}</div>
                     <div className="dashboard-cell">{row.componente || '—'}</div>
-                    <div className="dashboard-cell">{row.fabricante || '—'}</div>
+                    <div className="dashboard-cell">{row.fabricante || (row.origen === 'ems' ? 'N/A' : '—')}</div>
                     <div className={`dashboard-cell${row.bajo ? ' stock-low' : ''}`}>{row.stock}</div>
                     <div className="dashboard-cell">{row.minStock}</div>
                     <div className="dashboard-cell">{renderAPedirControl(row.id, row.aPedir)}</div>
@@ -547,19 +693,25 @@ export default function Ordenes({ onLogout, onBack, onOpenStock }) {
               {!panelMinimized &&
                 (selectedRow ? (
                   <>
-                    <h2 className="dashboard-panel-title">Orden {selectedRow.id}</h2>
+                    <h2 className="dashboard-panel-title">Orden {selectedRow.folio}</h2>
                     <div className="dashboard-panel-fields">
                       <div className="dashboard-panel-item">
                         <span>ID</span>
-                        <strong>{selectedRow.id}</strong>
+                        <strong>{selectedRow.folio}</strong>
+                      </div>
+                      <div className="dashboard-panel-item">
+                        <span>Área</span>
+                        <strong>{selectedRow.area || 'Almacén'}</strong>
                       </div>
                       <div className="dashboard-panel-item">
                         <span>Componente</span>
                         <strong>{selectedRow.componente || '—'}</strong>
                       </div>
                       <div className="dashboard-panel-item">
-                        <span>Fabricante</span>
-                        <strong>{selectedRow.fabricante || '—'}</strong>
+                        <span>{selectedRow.origen === 'ems' ? 'Marca' : 'Fabricante'}</span>
+                        <strong>
+                          {selectedRow.fabricante || (selectedRow.origen === 'ems' ? 'N/A' : '—')}
+                        </strong>
                       </div>
                       <div className={`dashboard-panel-item${selectedRow.bajo ? ' stock-low' : ''}`}>
                         <span>Stock</span>

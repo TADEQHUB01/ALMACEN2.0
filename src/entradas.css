@@ -1,3 +1,9 @@
+.entradas-page .dashboard-toolbar {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
 .entradas-page .dashboard-grid-scroll,
 .entradas-page .dashboard-grid-header,
 .entradas-page .dashboard-grid-row {
@@ -36,5 +42,52 @@
 }
 
 .entradas-page .dashboard-panel-item.clickable:hover {
-  background: #faf8f3;
+  background: var(--surface-warm);
+}
+
+.entradas-page .dashboard-panel-item.clickable:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.entradas-page .entradas-pick-hint {
+  margin: 0;
+  padding: 0.45rem 0.75rem;
+  border-radius: 8px;
+  background: #fff3cd;
+  border: 1px solid #c79212;
+  color: #6b4e00;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.entradas-page .entradas-db-status {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #2C833C;
+}
+
+.entradas-page .admin-action-box.active-pick {
+  background: var(--brand);
+  color: #fff;
+  border-color: var(--brand);
+}
+
+.entradas-page .dashboard-grid-row.row-pick-salida,
+.entradas-page .dashboard-grid-row.row-pick-ingreso,
+.entradas-page .dashboard-grid-row.row-pick-reingreso {
+  cursor: pointer;
+  box-shadow: inset 0 0 0 2px var(--brand);
+}
+
+.entradas-page .dashboard-grid-row.row-pick-salida:hover,
+.entradas-page .dashboard-grid-row.row-pick-ingreso:hover,
+.entradas-page .dashboard-grid-row.row-pick-reingreso:hover {
+  background: #fff8e8;
+}
+
+.entradas-page .dashboard-grid-row.row-pick-disabled {
+  opacity: 0.35;
+  pointer-events: none;
 }

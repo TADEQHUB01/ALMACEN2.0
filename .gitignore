@@ -10,10 +10,15 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+release
 *.local
 .env
 Backend/.env
 Backend/data/notificaciones.jsonl
+Backend/__pycache__/
+**/__pycache__/
+*.pyc
+Untitled
 
 
 .vscode/*

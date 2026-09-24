@@ -476,3 +476,191 @@
     flex: 1 1 100%;
   }
 }
+
+/* ── Móvil: grids, stock, touch ── */
+@media (max-width: 768px) {
+  .main1-page .dashboard-grid,
+  .main3-page .dashboard-grid,
+  .consumibles-page .dashboard-grid,
+  .entradas-page .dashboard-grid {
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: smooth;
+  }
+
+  .main1-page .dashboard-grid-scroll,
+  .main3-page .dashboard-grid-scroll,
+  .consumibles-page .dashboard-grid-scroll,
+  .entradas-page .dashboard-grid-scroll {
+    min-width: 42rem;
+  }
+
+  .main1-page .dashboard-grid-header,
+  .main1-page .dashboard-grid-row,
+  .consumibles-page .dashboard-grid-header,
+  .consumibles-page .dashboard-grid-row {
+    min-width: 42rem;
+  }
+
+  .main1-page .dashboard-body.show-valor .dashboard-grid-scroll,
+  .main1-page .dashboard-body.show-valor .dashboard-grid-header,
+  .main1-page .dashboard-body.show-valor .dashboard-grid-row,
+  .main1-page.consumibles-page .dashboard-body.show-valor .dashboard-grid-scroll,
+  .main1-page.consumibles-page .dashboard-body.show-valor .dashboard-grid-header,
+  .main1-page.consumibles-page .dashboard-body.show-valor .dashboard-grid-row {
+    min-width: 38rem;
+  }
+
+  .main1-page .dashboard-grid-header .dashboard-cell:nth-child(1),
+  .main1-page .dashboard-grid-header .dashboard-cell:nth-child(2),
+  .main1-page .dashboard-grid-row .dashboard-cell:nth-child(1),
+  .main1-page .dashboard-grid-row .dashboard-cell:nth-child(2) {
+    position: sticky;
+    z-index: 4;
+    box-shadow: 4px 0 8px rgb(0 0 0 / 10%);
+  }
+
+  .main1-page .dashboard-grid-header .dashboard-cell:nth-child(1),
+  .main1-page .dashboard-grid-row .dashboard-cell:nth-child(1) {
+    left: 0;
+    min-width: 3.25rem;
+    max-width: 3.25rem;
+  }
+
+  .main1-page .dashboard-grid-header .dashboard-cell:nth-child(2),
+  .main1-page .dashboard-grid-row .dashboard-cell:nth-child(2) {
+    left: 3.25rem;
+    min-width: 6.5rem;
+    max-width: 6.5rem;
+  }
+
+  .main1-page .dashboard-grid-header .dashboard-cell:nth-child(1),
+  .main1-page .dashboard-grid-header .dashboard-cell:nth-child(2) {
+    background: #a9a9a9;
+  }
+
+  .main1-page .dashboard-grid-row .dashboard-cell:nth-child(1),
+  .main1-page .dashboard-grid-row .dashboard-cell:nth-child(2) {
+    background: #fff;
+  }
+
+  .main1-page .dashboard-grid-row.row-selected .dashboard-cell:nth-child(1),
+  .main1-page .dashboard-grid-row.row-selected .dashboard-cell:nth-child(2) {
+    background: var(--surface-warm);
+  }
+
+  .main1-page .dashboard-grid-header .dashboard-cell.imagen-col,
+  .main1-page .dashboard-grid-row .dashboard-cell.imagen-col {
+    display: none;
+  }
+
+  .main1-page .stock-btn {
+    width: 2rem;
+    height: 2rem;
+    font-size: 1.05rem;
+    border-radius: 8px;
+  }
+
+  .main1-page .stock-control input {
+    width: 2.75rem;
+    min-height: 2rem;
+    font-size: 0.95rem;
+  }
+
+  .main1-page .costo-control input {
+    min-height: 2rem;
+    font-size: 0.95rem;
+  }
+
+  .main1-page .dashboard-cell input,
+  .main1-page .dashboard-cell select {
+    min-height: 2rem;
+    font-size: 0.95rem;
+  }
+
+  .main1-page.stock-page .admin-actions {
+    flex-wrap: wrap;
+    justify-content: stretch;
+    gap: 0.4rem;
+  }
+
+  .main1-page.stock-page .admin-actions .admin-action-box {
+    flex: 1 1 calc(50% - 0.25rem);
+    min-width: 0;
+    min-height: 44px;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.15;
+  }
+
+  .main1-page.stock-page .filter-box {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .main1-page.stock-page .filter-box.expanded {
+    width: 100%;
+  }
+
+  .main1-page header {
+    justify-content: space-between;
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+
+  .main1-page .header-page-title {
+    order: -1;
+    flex: 1 1 auto;
+    margin: 0;
+    padding-right: 0.5rem;
+    white-space: normal;
+    line-height: 1.1;
+  }
+
+  .main1-page .gobierno-logo {
+    order: 2;
+  }
+
+  .main1-page .header-menu {
+    order: 3;
+  }
+
+  .main1-page .dashboard-body.panel-minimized .dashboard-grid {
+    flex: 1 1 auto;
+    min-height: 50vh;
+  }
+
+  .main3-page .dashboard-grid-scroll,
+  .main3-page .dashboard-grid-header,
+  .main3-page .dashboard-grid-row {
+    min-width: 48rem;
+  }
+
+  .main3-page .admin-actions {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .main1-page .dashboard-grid-scroll,
+  .main1-page .dashboard-grid-header,
+  .main1-page .dashboard-grid-row {
+    min-width: 36rem;
+  }
+
+  .main1-page.stock-page .admin-actions .admin-action-box {
+    flex: 1 1 100%;
+  }
+
+  .main1-page .inventario-total-box strong,
+  .main1-page .fecha-hoy-box strong {
+    font-size: 0.88rem;
+  }
+
+  .main1-page .dashboard-content {
+    padding: 0.35rem 0.4rem 0.3rem;
+  }
+
+  .main1-page .subpage-nav {
+    padding-bottom: max(0.45rem, env(safe-area-inset-bottom));
+  }
+}

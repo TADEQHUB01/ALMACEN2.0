@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import DatePicker, { registerLocale } from 'react-datepicker'
 import { es } from 'date-fns/locale'
 import { format, isValid, parse } from 'date-fns'
-import gobiernoLogo from './assets/GOBIERNO.jpg'
+import aviaMintLogo from './assets/aviamint-logo.png'
 import loginIcon from './assets/login.svg'
 import lupaIcon from './assets/Lupasvg.svg'
 import { inspectAndSanitizeImage } from './inspectImage.js'
@@ -24,10 +24,21 @@ import {
   consumibleOptions,
   formatConsumibleOptionLabel,
 } from './nombresConsuibles.js'
-import { deleteComponente, fetchComponentes, saveComponentes } from './componentesApi.js'
+import {
+  deleteComponente,
+  deleteConsumible,
+  fetchComponentes,
+  fetchConsumibles,
+  fetchStock,
+  saveComponentes,
+  saveConsumibles,
+  saveStockConsumibles,
+  saveStockPiezas,
+} from './componentesApi.js'
 import { NOTIF_TIPOS, postNotificacion } from './notificacionesApi.js'
 import { loadAeronavesOptions } from './aeronavesStorage.js'
 import 'react-datepicker/dist/react-datepicker.css'
+import { HeaderPerfilMenuItem } from './perfil.jsx'
 import './main1.css'
 
 registerLocale('es', es)
@@ -49,7 +60,27 @@ const NP_FIELD_INDEX = 7
 const FABRICANTE_FIELD_INDEX = 8
 const FECHA_CADUCIDAD_FIELD_INDEX = 9
 const LIMITE_ESTABLECIDO_FIELD_INDEX = 10
-const ROWS_PER_PAGE = 16
+const DEFAULT_ROWS_PER_PAGE = 16
+const MOBILE_ROWS_PER_PAGE = 8
+
+function useRowsPerPage() {
+  const [rowsPerPage, setRowsPerPage] = useState(() =>
+    typeof window !== 'undefined' && window.innerWidth <= 768
+      ? MOBILE_ROWS_PER_PAGE
+      : DEFAULT_ROWS_PER_PAGE
+  )
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 768px)')
+    const update = () =>
+      setRowsPerPage(media.matches ? MOBILE_ROWS_PER_PAGE : DEFAULT_ROWS_PER_PAGE)
+    update()
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+
+  return rowsPerPage
+}
 const ESTADOS = ['Cuarentena', 'Inspección', 'Uso', 'Crítico', 'Almacenaje', 'Sospechoso']
 const IMAGE_ACCEPT = 'image/png,image/jpeg,.png,.jpg,.jpeg'
 const PIEZAS_STORAGE = {
@@ -63,8 +94,30 @@ const CONSUMIBLES_STORAGE = {
   savedAt: 'almacen2-consumibles-at',
   syncAt: 'almacen2-consumibles-sync',
 }
+
+const STOCK_PIEZAS_STORAGE = {
+  key: 'almacen2-stock-piezas',
+  savedAt: 'almacen2-stock-piezas-at',
+  syncAt: 'almacen2-stock-piezas-sync',
+}
+
+const STOCK_CONSUMIBLES_STORAGE = {
+  key: 'almacen2-stock-consumibles',
+  savedAt: 'almacen2-stock-consumibles-at',
+  syncAt: 'almacen2-stock-consumibles-sync',
+}
 const OTHER_FABRICANTE_VALUE = '__otra__'
 const OTHER_COMPONENTE_VALUE = '__otro_componente__'
+const PANEL_WIDTH_KEY = 'almacen2-panel-width'
+const PANEL_WIDTH_DEFAULT = 416
+const PANEL_WIDTH_MIN = 280
+const PANEL_WIDTH_MAX = 640
+
+const loadPanelWidth = () => {
+  const saved = Number(localStorage.getItem(PANEL_WIDTH_KEY))
+  if (!Number.isFinite(saved)) return PANEL_WIDTH_DEFAULT
+  return Math.min(PANEL_WIDTH_MAX, Math.max(PANEL_WIDTH_MIN, saved))
+}
 
 const isAllowedImageFile = (file) => {
   if (!(file instanceof File)) return false
@@ -85,10 +138,7 @@ const isImageData = (value) =>
   typeof value === 'string' &&
   (value.startsWith('data:image/png;base64,') || value.startsWith('data:image/jpeg;base64,'))
 
-const INITIAL_ROWS = [
-  { id: 1, estado: 'Cuarentena', descripcion: '', minStock: 0, reportes: [], fields: ['10', '', '', '', '', '', '', '', '', '', ''] },
-  { id: 2, estado: 'Inspección', descripcion: '', minStock: 0, reportes: [], fields: ['25', '', '', '', '', '', '', '', '', '', ''] },
-]
+const INITIAL_ROWS = []
 
 const parseCaducidadDate = (value) => {
   if (!value || typeof value !== 'string') return null
@@ -133,20 +183,49 @@ const buildReporteSnapshot = (row) => ({
 })
 
 const normalizeRows = (parsed) => {
-  if (!Array.isArray(parsed)) return INITIAL_ROWS
-  return parsed.map((row) => ({
-    ...row,
-    id: Number(row.id),
-    minStock: Number.isFinite(Number(row.minStock)) ? Number(row.minStock) : 0,
-    fields: padFields(row.fields),
-    reportes: Array.isArray(row.reportes) ? row.reportes : [],
-    aeronaveInstalada: row.aeronaveInstalada ?? '',
-  }))
+  if (!Array.isArray(parsed)) return []
+  return parsed.map((row, index) => {
+    const fields = padFields(row.fields)
+    const fillField = (fieldIndex, value) => {
+      if (String(fields[fieldIndex] ?? '').trim()) return
+      const text = String(value ?? '').trim()
+      if (text) fields[fieldIndex] = text
+    }
+    fillField(COMPONENTE_FIELD_INDEX, row.nombre ?? row.consumible)
+    fillField(STOCK_FIELD_INDEX, row.stock)
+    fillField(NS_FIELD_INDEX, row.ns ?? row.serie)
+    fillField(HORAS_FIELD_INDEX, row.horas)
+    fillField(COSTO_FIELD_INDEX, row.costo)
+    fillField(RESPONSABLE_FIELD_INDEX, row.responsable)
+    fillField(NP_FIELD_INDEX, row.np)
+    fillField(IMAGE_FIELD_INDEX, row.imagen)
+    fillField(FECHA_CADUCIDAD_FIELD_INDEX, row.fecha_caducidad ?? row.fechaCaducidad)
+    fillField(LIMITE_ESTABLECIDO_FIELD_INDEX, row.limite_establecido ?? row.limiteEstablecido)
+    const idNum = Number(row.id)
+    return {
+      ...row,
+      id: Number.isFinite(idNum) && idNum > 0 ? idNum : index + 1,
+      estado: row.estado ?? '',
+      minStock: Number.isFinite(Number(row.minStock)) ? Number(row.minStock) : 0,
+      fields,
+      reportes: Array.isArray(row.reportes) ? row.reportes : [],
+      aeronaveInstalada: row.aeronaveInstalada ?? '',
+    }
+  }).filter((row) => {
+    const name = String(row.fields?.[COMPONENTE_FIELD_INDEX] ?? '').trim()
+    const fabricante = String(row.fields?.[FABRICANTE_FIELD_INDEX] ?? '').trim()
+    const descripcion = String(row.descripcion ?? '').trim()
+    const hasId = Number.isFinite(Number(row.id)) && Number(row.id) > 0
+    return Boolean(name || fabricante || descripcion) || hasId
+  })
 }
 
-const loadStoredRows = (storage = PIEZAS_STORAGE) => {
+const loadStoredRows = (storage = PIEZAS_STORAGE, fallbackStorage = null) => {
   try {
-    const raw = localStorage.getItem(storage.key)
+    let raw = localStorage.getItem(storage.key)
+    if ((!raw || raw === '[]') && fallbackStorage && fallbackStorage.key !== storage.key) {
+      raw = localStorage.getItem(fallbackStorage.key)
+    }
     if (!raw) return INITIAL_ROWS
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_ROWS
@@ -161,6 +240,18 @@ const persistLocal = (rows, synced = false, storage = PIEZAS_STORAGE) => {
   localStorage.setItem(storage.key, JSON.stringify(rows))
   localStorage.setItem(storage.savedAt, String(stamp))
   if (synced) localStorage.setItem(storage.syncAt, String(stamp))
+}
+
+const getCatalogStorage = (consumiblesMode) =>
+  consumiblesMode ? CONSUMIBLES_STORAGE : PIEZAS_STORAGE
+
+const persistRows = (rows, synced, storage, inventoryValue, consumiblesMode) => {
+  persistLocal(rows, synced, storage)
+  if (!inventoryValue) return
+  const catalogStorage = getCatalogStorage(consumiblesMode)
+  if (catalogStorage.key !== storage.key) {
+    persistLocal(rows, synced, catalogStorage)
+  }
 }
 
 const hasUnsyncedLocal = (storage = PIEZAS_STORAGE) =>
@@ -284,8 +375,12 @@ export default function Main1({
   onLogout,
   onBack,
   onOpenEntradas,
+  onOpenOrdenes,
   onOpenConsumibles,
   onOpenAeronaves,
+  onOpenPerfil,
+  perfilMenuLabel = 'Perfil',
+  username = '',
   consumiblesMode = false,
   customGridHeaders = null,
   estadosCatalog = null,
@@ -299,8 +394,17 @@ export default function Main1({
   restrictedEdit = false,
   canAdd = true,
   canRemove = true,
+  stockCatalog = 'Piezas',
+  onStockCatalogChange = null,
 }) {
-  const storage = consumiblesMode ? CONSUMIBLES_STORAGE : PIEZAS_STORAGE
+  const catalogStorage = consumiblesMode ? CONSUMIBLES_STORAGE : PIEZAS_STORAGE
+  const storage = catalogStorage
+  const saveCatalogRows = consumiblesMode ? saveConsumibles : saveComponentes
+  const saveRowsApi = inventoryValue
+    ? consumiblesMode
+      ? saveStockConsumibles
+      : saveStockPiezas
+    : saveCatalogRows
   const estados = estadosCatalog ?? ESTADOS
   const defaultEstado = defaultEstadoCatalog ?? 'Cuarentena'
   const estadoClass = estadoClassResolver ?? getEstadoClass
@@ -342,6 +446,7 @@ export default function Main1({
   const [rows, setRows] = useState(() => loadStoredRows(storage))
   const [imageError, setImageError] = useState('')
   const [panelMinimized, setPanelMinimized] = useState(false)
+  const [panelWidth, setPanelWidth] = useState(loadPanelWidth)
   const [saveLabel, setSaveLabel] = useState('Guardar')
   const [historyOpen, setHistoryOpen] = useState(false)
   const [reporteDraft, setReporteDraft] = useState('')
@@ -356,6 +461,50 @@ export default function Main1({
   const mexicoNow = useInternetMexicoTime()
   const rowsRef = useRef(rows)
   rowsRef.current = rows
+  const panelWidthRef = useRef(panelWidth)
+  panelWidthRef.current = panelWidth
+  const panelResizeRef = useRef({ active: false, startX: 0, startWidth: PANEL_WIDTH_DEFAULT })
+
+  const handlePanelResizeStart = (event) => {
+    if (panelMinimized) return
+    event.preventDefault()
+    panelResizeRef.current = {
+      active: true,
+      startX: event.clientX,
+      startWidth: panelWidthRef.current,
+    }
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+  }
+
+  useEffect(() => {
+    const handleMove = (event) => {
+      if (!panelResizeRef.current.active) return
+      const delta = panelResizeRef.current.startX - event.clientX
+      const next = Math.min(
+        PANEL_WIDTH_MAX,
+        Math.max(PANEL_WIDTH_MIN, panelResizeRef.current.startWidth + delta)
+      )
+      setPanelWidth(next)
+    }
+
+    const handleUp = () => {
+      if (!panelResizeRef.current.active) return
+      panelResizeRef.current.active = false
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      localStorage.setItem(PANEL_WIDTH_KEY, String(panelWidthRef.current))
+    }
+
+    window.addEventListener('mousemove', handleMove)
+    window.addEventListener('mouseup', handleUp)
+    return () => {
+      window.removeEventListener('mousemove', handleMove)
+      window.removeEventListener('mouseup', handleUp)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+    }
+  }, [])
 
   const normalizedFilter = filterText.trim().toLowerCase()
   const visibleRows = rows.filter((row) =>
@@ -363,15 +512,16 @@ export default function Main1({
   )
   const hasActiveFilters =
     Boolean(normalizedFilter) || filterEstados.length > 0 || filterMarcas.length > 0
-  const totalPages = Math.max(1, Math.ceil(visibleRows.length / ROWS_PER_PAGE))
+  const rowsPerPage = useRowsPerPage()
+  const totalPages = Math.max(1, Math.ceil(visibleRows.length / rowsPerPage))
   const paginatedRows = visibleRows.slice(
-    (activePage - 1) * ROWS_PER_PAGE,
-    activePage * ROWS_PER_PAGE
+    (activePage - 1) * rowsPerPage,
+    activePage * rowsPerPage
   )
-  const emptySlotCount = Math.max(0, ROWS_PER_PAGE - paginatedRows.length)
+  const emptySlotCount = Math.max(0, rowsPerPage - paginatedRows.length)
   const selectedRow = rows.find((row) => row.id === selectedRowId) ?? null
   const gridHeaders = inventoryValue
-    ? STOCK_HEADERS
+    ? customGridHeaders ?? STOCK_HEADERS
     : customGridHeaders ?? GRID_HEADERS
 
   const getInventoryValor = (row) => {
@@ -401,9 +551,9 @@ export default function Main1({
     )
   }
 
-  const canManageRows = canEdit && !readOnly && !editCostoOnly && !restrictedEdit
+  const canManageRows = canEdit && !readOnly && !editCostoOnly
   const canAddPiezas = canAdd && canManageRows
-  const canRemovePiezas = canRemove && canManageRows
+  const canRemovePiezas = canRemove && canManageRows && !restrictedEdit
   const canUseAntecedentes = canEdit && !readOnly && !editCostoOnly
 
   const isCostoEditable = (rowId) =>
@@ -411,6 +561,22 @@ export default function Main1({
     (editCostoOnly
       ? actionMode === 'edit'
       : isRowEditable(rowId))
+
+  const isStockEditable = (rowId) => {
+    if (readOnly) return false
+    if (inventoryValue) return true
+    return isFieldEditable(rowId, 'stock')
+  }
+
+  const isFechaCaducidadEditable = (rowId) => {
+    if (readOnly) return false
+    if (inventoryValue && consumiblesMode) {
+      return editCostoOnly
+        ? actionMode === 'edit' && selectedRowId === rowId
+        : true
+    }
+    return isFieldEditable(rowId, 'fechaCaducidad')
+  }
 
   const updateRowEstado = (rowId, estado) => {
     setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, estado } : row)))
@@ -877,20 +1043,19 @@ export default function Main1({
       const nextRows = rows.filter((row) => row.id !== removedId)
 
       try {
-        if (!consumiblesMode) await deleteComponente(removedId)
+        if (consumiblesMode) await deleteConsumible(removedId)
+        else await deleteComponente(removedId)
       } catch {
         // Si el backend no responde, igual se quita en pantalla y al guardar.
       }
 
-      persistLocal(nextRows, false, storage)
+      persistRows(nextRows, false, storage, inventoryValue, consumiblesMode)
       setRows(nextRows)
       setActionMode(null)
       setSelectedRowId(null)
-      if (!consumiblesMode) {
-        void saveComponentes(nextRows)
-          .then((saved) => persistLocal(normalizeRows(saved), true, storage))
-          .catch(() => {})
-      }
+      void saveRowsApi(nextRows)
+        .then((saved) => persistRows(normalizeRows(saved), true, storage, inventoryValue, consumiblesMode))
+        .catch(() => {})
       if (removed) {
         void postNotificacion({
           tipo: NOTIF_TIPOS.PIEZA_BORRADA,
@@ -933,21 +1098,16 @@ export default function Main1({
   }
 
   const handleSavePanel = async () => {
-    persistLocal(rows, false, storage)
+    persistRows(rows, false, storage, inventoryValue, consumiblesMode)
     setActionMode(null)
-    if (consumiblesMode) {
-      setSaveLabel('Guardado')
-      window.setTimeout(() => setSaveLabel('Guardar'), 1500)
-      return
-    }
     try {
-      const saved = await saveComponentes(rows)
+      const saved = await saveRowsApi(rows)
       const nextRows = normalizeRows(saved)
-      persistLocal(nextRows, true, storage)
+      persistRows(nextRows, true, storage, inventoryValue, consumiblesMode)
       setRows(nextRows)
       setSaveLabel('Guardado')
     } catch {
-      setSaveLabel('Guardado')
+      setSaveLabel('Sin DB')
     }
     window.setTimeout(() => setSaveLabel('Guardar'), 1500)
   }
@@ -988,7 +1148,7 @@ export default function Main1({
         fields: Array.from({ length: FIELD_COUNT }, () => ''),
       },
     ]
-    const targetPage = Math.max(1, Math.ceil(nextRows.length / ROWS_PER_PAGE))
+    const targetPage = Math.max(1, Math.ceil(nextRows.length / rowsPerPage))
 
     skipFilterPageResetRef.current = true
     setFilterText('')
@@ -1005,18 +1165,21 @@ export default function Main1({
   }, [selectedRowId])
 
   useEffect(() => {
-    if (consumiblesMode) return
-
     let cancelled = false
+    const fetchRows = inventoryValue
+      ? () => fetchStock(consumiblesMode ? 'consumibles' : 'piezas')
+      : consumiblesMode
+        ? fetchConsumibles
+        : fetchComponentes
 
     const loadFromApi = async () => {
       try {
         if (hasUnsyncedLocal(storage)) {
           try {
-            const saved = await saveComponentes(rowsRef.current)
+            const saved = await saveRowsApi(rowsRef.current)
             if (cancelled) return
             const nextRows = normalizeRows(saved)
-            persistLocal(nextRows, true, storage)
+            persistRows(nextRows, true, storage, inventoryValue, consumiblesMode)
             setRows(nextRows)
             return
           } catch {
@@ -1024,10 +1187,28 @@ export default function Main1({
           }
         }
 
-        const data = await fetchComponentes()
+        const data = await fetchRows()
         if (cancelled) return
-        const nextRows = normalizeRows(data)
-        persistLocal(nextRows, true, storage)
+        const apiRows = normalizeRows(data)
+        const localRows = rowsRef.current
+
+        if (apiRows.length === 0 && localRows.length > 0) {
+          try {
+            const saved = inventoryValue
+              ? await saveRowsApi(localRows)
+              : await saveCatalogRows(localRows)
+            if (cancelled) return
+            const nextRows = normalizeRows(saved)
+            persistRows(nextRows, true, storage, inventoryValue, consumiblesMode)
+            setRows(nextRows)
+          } catch {
+            // Backend apagado: conservar filas locales.
+          }
+          return
+        }
+
+        const nextRows = apiRows
+        persistRows(nextRows, true, storage, inventoryValue, consumiblesMode)
         setRows(nextRows)
       } catch {
         // Si el backend no está activo se usa el cache local.
@@ -1038,7 +1219,7 @@ export default function Main1({
     return () => {
       cancelled = true
     }
-  }, [consumiblesMode, storage])
+  }, [consumiblesMode, inventoryValue, storage])
 
   useEffect(() => {
     if (activePage > totalPages) {
@@ -1049,13 +1230,12 @@ export default function Main1({
   useEffect(() => {
     return () => {
       const snapshot = rowsRef.current
-      persistLocal(snapshot, false, storage)
-      if (consumiblesMode) return
-      void saveComponentes(snapshot)
-        .then((saved) => persistLocal(normalizeRows(saved), true, storage))
+      persistRows(snapshot, false, storage, inventoryValue, consumiblesMode)
+      void saveRowsApi(snapshot)
+        .then((saved) => persistRows(normalizeRows(saved), true, storage, inventoryValue, consumiblesMode))
         .catch(() => {})
     }
-  }, [consumiblesMode, storage])
+  }, [consumiblesMode, inventoryValue, storage])
 
   useEffect(() => {
     if (skipFilterPageResetRef.current) {
@@ -1093,7 +1273,7 @@ export default function Main1({
   }, [filterOpen])
 
   return (
-    <div className={`main1-page${consumiblesMode ? ' consumibles-page' : ''}`}>
+    <div className={`main1-page${consumiblesMode ? ' consumibles-page' : ''}${inventoryValue ? ' stock-page' : ''}`}>
       <header>
         {inventoryValue ? (
           <h1 className="header-page-title">Stock</h1>
@@ -1111,18 +1291,47 @@ export default function Main1({
             <img src={loginIcon} alt="" />
           </button>
           {menuOpen && (
-            <div className="header-popup">
+            <div className={`header-popup${onOpenPerfil ? ' header-popup-wide' : ''}`}>
               <p className="header-popup-title">Menú</p>
               <ul>
-                <li>Perfil</li>
-                {onOpenEntradas ? (
+                {onOpenPerfil ? (
+                  <HeaderPerfilMenuItem
+                    username={username}
+                    label={perfilMenuLabel}
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onOpenPerfil()
+                    }}
+                  />
+                ) : null}
+                {inventoryValue && onBack ? (
                   <li
                     onClick={() => {
                       setMenuOpen(false)
-                      onOpenEntradas()
+                      onBack()
                     }}
                   >
-                    Entradas y salidas
+                    Compras
+                  </li>
+                ) : null}
+                {inventoryValue && onOpenOrdenes ? (
+                  <li
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onOpenOrdenes()
+                    }}
+                  >
+                    Órdenes
+                  </li>
+                ) : null}
+                {onOpenAeronaves ? (
+                  <li
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onOpenAeronaves()
+                    }}
+                  >
+                    Aeronaves
                   </li>
                 ) : null}
                 <li onClick={onLogout}>Cerrar sesión</li>
@@ -1130,7 +1339,7 @@ export default function Main1({
             </div>
           )}
         </div>
-        <img className="gobierno-logo" src={gobiernoLogo} alt="Gobierno" />
+        <img className="gobierno-logo" src={aviaMintLogo} alt="AviaMint" />
       </header>
       <main className="dashboard">
         <div className="dashboard-content">
@@ -1148,21 +1357,12 @@ export default function Main1({
               ) : null}
             </div>
             <div className="admin-actions">
-            {onBack ? (
+            {inventoryValue && onBack ? (
               <button type="button" className="admin-action-box" onClick={onBack}>
-                {consumiblesMode ? 'Piezas' : 'Compras'}
+                Compras
               </button>
             ) : null}
-            {!consumiblesMode && onOpenConsumibles ? (
-              <button type="button" className="admin-action-box" onClick={onOpenConsumibles}>
-                Consumibles
-              </button>
-            ) : null}
-            {onOpenAeronaves ? (
-              <button type="button" className="admin-action-box" onClick={onOpenAeronaves}>
-                Aeronaves
-              </button>
-            ) : null}
+            {inventoryValue ? (
             <div
               ref={filterRef}
               className={`admin-action-box filter-box${filterOpen ? ' expanded' : ''}${
@@ -1220,6 +1420,76 @@ export default function Main1({
                 </div>
               ) : null}
             </div>
+            ) : null}
+            {!inventoryValue && onBack ? (
+              <button type="button" className="admin-action-box" onClick={onBack}>
+                {consumiblesMode ? 'Piezas' : 'Compras'}
+              </button>
+            ) : null}
+            {!consumiblesMode && onOpenConsumibles ? (
+              <button type="button" className="admin-action-box" onClick={onOpenConsumibles}>
+                Consumibles
+              </button>
+            ) : null}
+            {!inventoryValue ? (
+            <div
+              ref={filterRef}
+              className={`admin-action-box filter-box${filterOpen ? ' expanded' : ''}${
+                hasActiveFilters ? ' has-filters' : ''
+              }`}
+            >
+              <img src={lupaIcon} alt="" />
+              {filterOpen ? (
+                <input
+                  type="text"
+                  placeholder="Buscar..."
+                  value={filterText}
+                  onChange={(e) => setFilterText(e.target.value)}
+                  autoFocus
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="filter-toggle"
+                  onClick={() => setFilterOpen(true)}
+                >
+                  Filtro
+                </button>
+              )}
+              {filterOpen ? (
+                <div className="filter-tags-panel">
+                  <p>Estado</p>
+                  <div className="filter-tags">
+                    {estados.map((estado) => (
+                      <button
+                        key={estado}
+                        type="button"
+                        className={`filter-tag${estadoClass(estado)}${
+                          filterEstados.includes(estado) ? ' selected' : ''
+                        }`}
+                        onClick={() => toggleFilterEstado(estado)}
+                      >
+                        {estado}
+                      </button>
+                    ))}
+                  </div>
+                  <p>Marca</p>
+                  <div className="filter-tags filter-tags-marcas">
+                    {marcaFilterTags.map((marca) => (
+                      <button
+                        key={marca}
+                        type="button"
+                        className={`filter-tag${filterMarcas.includes(marca) ? ' selected' : ''}`}
+                        onClick={() => toggleFilterMarca(marca)}
+                      >
+                        {marca}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+            ) : null}
             {canAddPiezas && (
                 <button
                   type="button"
@@ -1256,6 +1526,24 @@ export default function Main1({
                 {saveLabel}
               </button>
             )}
+            {onStockCatalogChange ? (
+              <>
+                <button
+                  type="button"
+                  className={`admin-action-box${stockCatalog === 'Piezas' ? ' active' : ''}`}
+                  onClick={() => onStockCatalogChange('Piezas')}
+                >
+                  Piezas
+                </button>
+                <button
+                  type="button"
+                  className={`admin-action-box${stockCatalog === 'Consumibles' ? ' active' : ''}`}
+                  onClick={() => onStockCatalogChange('Consumibles')}
+                >
+                  Consumibles
+                </button>
+              </>
+            ) : null}
             </div>
           </div>
           <div className={`dashboard-body${panelMinimized || hidePanel ? ' panel-minimized' : ''}${inventoryValue ? ' show-valor' : ''}`}>
@@ -1263,7 +1551,12 @@ export default function Main1({
             <div className="dashboard-grid-scroll">
               <div className="dashboard-grid-header">
                 {gridHeaders.map((label) => (
-                  <div key={label} className={`dashboard-cell header${label === 'ID' ? ' number' : ''}`}>
+                  <div
+                    key={label}
+                    className={`dashboard-cell header${label === 'ID' ? ' number' : ''}${
+                      label === 'Imagen' ? ' imagen-col' : ''
+                    }`}
+                  >
                     {label}
                   </div>
                 ))}
@@ -1362,15 +1655,30 @@ export default function Main1({
                     )}
                       </>
                     )}
+                    {consumiblesMode && inventoryValue ? (
+                      <div className="dashboard-cell">
+                        {renderCostoControl(
+                          row.id,
+                          getRowField(row, COSTO_FIELD_INDEX),
+                          isCostoEditable(row.id)
+                        )}
+                      </div>
+                    ) : null}
                     <div className={`dashboard-cell stock-col${getStockAlertClass(row)}`}>
                       {renderStockControl(
                         row.id,
                         getRowField(row, STOCK_FIELD_INDEX),
-                        isFieldEditable(row.id, 'stock')
+                        isStockEditable(row.id)
                       )}
                     </div>
                     <div className="dashboard-cell">
-                      {isFieldEditable(row.id, 'np') ? (
+                      {consumiblesMode && inventoryValue ? (
+                        renderFechaCaducidad(
+                          row.id,
+                          getRowField(row, FECHA_CADUCIDAD_FIELD_INDEX),
+                          isFechaCaducidadEditable(row.id)
+                        )
+                      ) : isFieldEditable(row.id, 'np') ? (
                         <input
                           type="text"
                           value={getRowField(row, NP_FIELD_INDEX)}
@@ -1389,7 +1697,7 @@ export default function Main1({
                           value={getRowField(row, NS_FIELD_INDEX)}
                           onChange={(e) => updateRowField(row.id, NS_FIELD_INDEX, e.target.value)}
                           onClick={(e) => e.stopPropagation()}
-                          aria-label="N/S"
+                          aria-label={consumiblesMode ? 'Serie' : 'N/S'}
                         />
                       ) : (
                         getRowField(row, NS_FIELD_INDEX)
@@ -1440,7 +1748,24 @@ export default function Main1({
             </div>
             </div>
             {!hidePanel && (
-            <aside className={`dashboard-panel${panelMinimized ? ' minimized' : ''}`}>
+            <aside
+              className={`dashboard-panel${panelMinimized ? ' minimized' : ''}`}
+              style={
+                panelMinimized
+                  ? undefined
+                  : { width: panelWidth, flex: `0 0 ${panelWidth}px`, maxWidth: panelWidth }
+              }
+            >
+            {!panelMinimized ? (
+              <div
+                className="dashboard-panel-resizer"
+                onMouseDown={handlePanelResizeStart}
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Redimensionar panel de edición"
+                title="Arrastra para expandir o reducir"
+              />
+            ) : null}
             <div className="dashboard-panel-toolbar">
               {!panelMinimized && (
                 <button
@@ -1451,15 +1776,15 @@ export default function Main1({
                   {saveLabel}
                 </button>
               )}
-              {/* Minimizar / mostrar panel */}
               <button
                 type="button"
                 className="dashboard-panel-toggle"
                 onClick={() => setPanelMinimized((open) => !open)}
                 aria-expanded={!panelMinimized}
-                aria-label={panelMinimized ? 'Mostrar panel' : 'Minimizar panel'}
+                aria-label={panelMinimized ? 'Expandir panel de edición' : 'Contraer panel de edición'}
+                title={panelMinimized ? 'Expandir panel' : 'Contraer panel'}
               >
-                {panelMinimized ? 'Panel' : 'Minimizar'}
+                {panelMinimized ? '»' : '«'}
               </button>
             </div>
             {!panelMinimized && (
@@ -1555,7 +1880,7 @@ export default function Main1({
                     {renderStockControl(
                       selectedRow.id,
                       getRowField(selectedRow, STOCK_FIELD_INDEX),
-                      isFieldEditable(selectedRow.id, 'stock')
+                      isStockEditable(selectedRow.id)
                     )}
                   </div>
                   <div className="dashboard-panel-item">

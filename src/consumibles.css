@@ -23,6 +23,25 @@ body:has(.consumibles-page) #root {
   min-width: 68rem;
 }
 
+.main1-page.consumibles-page .dashboard-body.show-valor .dashboard-grid-scroll {
+  min-width: 72rem;
+}
+
+.main1-page.consumibles-page .dashboard-body.show-valor .dashboard-grid-header,
+.main1-page.consumibles-page .dashboard-body.show-valor .dashboard-grid-row {
+  grid-template-columns:
+    minmax(4.25rem, 0.5fr)
+    minmax(0, 1.2fr)
+    minmax(0, 1fr)
+    minmax(0, 0.95fr)
+    minmax(0, 0.9fr)
+    minmax(0, 0.75fr)
+    minmax(0, 0.9fr)
+    minmax(0, 0.7fr)
+    minmax(0, 0.85fr);
+  min-width: 72rem;
+}
+
 .consumibles-page .dashboard-cell.estado-col.estado-deshecho {
   border-color: #6b7280;
   background: rgb(107 114 128 / 18%);

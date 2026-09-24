@@ -19,9 +19,17 @@ export const CONSUMIBLES_GRID_HEADERS = [
   'Imagen',
 ]
 
-export default function Consumibles({ onLogout, onBack, onOpenAeronaves }) {
+export default function Consumibles({
+  onLogout,
+  onBack,
+  onOpenAeronaves,
+  onOpenPerfil,
+  perfilMenuLabel,
+  username = '',
+}) {
   return (
     <Main1
+      username={username}
       consumiblesMode
       customGridHeaders={CONSUMIBLES_GRID_HEADERS}
       estadosCatalog={ESTADOS_CONSUMIBLES}
@@ -31,6 +39,8 @@ export default function Consumibles({ onLogout, onBack, onOpenAeronaves }) {
       onLogout={onLogout}
       onBack={onBack}
       onOpenAeronaves={onOpenAeronaves}
+      onOpenPerfil={onOpenPerfil}
+      perfilMenuLabel={perfilMenuLabel}
     />
   )
 }

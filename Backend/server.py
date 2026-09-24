@@ -1,24 +1,36 @@
 #!/usr/bin/env python3
-"""API de componentes del dashboard main1 (SQLite + CSV)."""
+"""API de componentes y consumibles del dashboard (SQLite + CSV)."""
 
 from __future__ import annotations
 
-import csv
 import json
 import os
-import sqlite3
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from catalogo import (
+    DATA_DIR,
+    apply_stock_updates,
+    catalog_from_path,
+    connect,
+    delete_row,
+    get_row,
+    list_rows,
+    list_stock,
+    parse_optional_id,
+    replace_rows,
+    seed_if_empty,
+)
 from notificaciones import TIPOS, build_message, sanitize_datos, stamp_iso
 from whatsapp import is_configured, recipients, report_time, send_whatsapp, start_reporte_diario
 
 PORT = 5001
-ROOT = Path(__file__).resolve().parent
-DATA_DIR = ROOT / "data"
-DB_PATH = DATA_DIR / "componentes.db"
-CSV_PATH = DATA_DIR / "componentes.csv"
 ENV_PATH = ROOT / ".env"
 LOG_PATH = DATA_DIR / "notificaciones.jsonl"
 
@@ -41,143 +53,6 @@ def append_notificacion(event: dict) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     with LOG_PATH.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(event, ensure_ascii=False) + "\n")
-
-INITIAL_ROWS = [
-    {
-        "id": 1,
-        "estado": "Cuarentena",
-        "descripcion": "",
-        "minStock": 0,
-        "reportes": [],
-        "fields": ["10", "", "", "", "", "", "", "", "", "", ""],
-    },
-    {
-        "id": 2,
-        "estado": "Inspección",
-        "descripcion": "",
-        "minStock": 0,
-        "reportes": [],
-        "fields": ["25", "", "", "", "", "", "", "", "", "", ""],
-    },
-]
-
-FIELD_COUNT = 11
-
-
-def connect() -> sqlite3.Connection:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(DB_PATH)
-    db.execute(
-        """
-        CREATE TABLE IF NOT EXISTS componentes (
-            id INTEGER PRIMARY KEY,
-            payload TEXT NOT NULL
-        )
-        """
-    )
-    db.commit()
-    return db
-
-
-def row_from_payload(payload: str) -> dict:
-    return json.loads(payload)
-
-
-def dump_csv(rows: list[dict]) -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    fieldnames = [
-        "id",
-        "componente",
-        "fabricante",
-        "estado",
-        "horas_totales",
-        "responsable",
-        "stock",
-        "np",
-        "ns",
-        "descripcion",
-        "min_stock",
-        "costo",
-        "fecha_caducidad",
-        "limite_establecido",
-    ]
-    with CSV_PATH.open("w", encoding="utf-8-sig", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames)
-        writer.writeheader()
-        for row in rows:
-            fields = list(row.get("fields") or [])
-            fields.extend([""] * (FIELD_COUNT - len(fields)))
-            writer.writerow(
-                {
-                    "id": row.get("id", ""),
-                    "horas_totales": fields[0],
-                    "componente": fields[1],
-                    "costo": fields[2],
-                    "stock": fields[3],
-                    "ns": fields[4],
-                    "responsable": fields[6],
-                    "np": fields[7],
-                    "fabricante": fields[8] if len(fields) > 8 else "",
-                    "fecha_caducidad": fields[9] if len(fields) > 9 else "",
-                    "limite_establecido": fields[10] if len(fields) > 10 else "",
-                    "estado": row.get("estado", ""),
-                    "descripcion": row.get("descripcion", ""),
-                    "min_stock": row.get("minStock", 0),
-                }
-            )
-
-
-def list_rows(db: sqlite3.Connection) -> list[dict]:
-    cursor = db.execute("SELECT payload FROM componentes ORDER BY id")
-    return [row_from_payload(item[0]) for item in cursor.fetchall()]
-
-
-def replace_rows(db: sqlite3.Connection, rows: list[dict]) -> list[dict]:
-    normalized = []
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        row_id = int(row.get("id"))
-        fields = list(row.get("fields") or [])
-        if len(fields) < FIELD_COUNT:
-            fields.extend([""] * (FIELD_COUNT - len(fields)))
-        payload = {
-            "id": row_id,
-            "estado": row.get("estado") or "",
-            "descripcion": row.get("descripcion") or "",
-            "minStock": row.get("minStock") if row.get("minStock") is not None else 0,
-            "reportes": row.get("reportes") if isinstance(row.get("reportes"), list) else [],
-            "fields": fields,
-        }
-        normalized.append(payload)
-
-    db.execute("DELETE FROM componentes")
-    db.executemany(
-        "INSERT INTO componentes (id, payload) VALUES (?, ?)",
-        [(item["id"], json.dumps(item, ensure_ascii=False)) for item in normalized],
-    )
-    db.commit()
-    dump_csv(normalized)
-    return normalized
-
-
-def delete_row(db: sqlite3.Connection, row_id: int) -> bool:
-    cursor = db.execute("DELETE FROM componentes WHERE id = ?", (row_id,))
-    db.commit()
-    if cursor.rowcount <= 0:
-        return False
-    dump_csv(list_rows(db))
-    return True
-
-
-def seed_if_empty() -> None:
-    db = connect()
-    try:
-        count = db.execute("SELECT COUNT(*) FROM componentes").fetchone()[0]
-        if count == 0:
-            replace_rows(db, INITIAL_ROWS)
-    finally:
-        db.close()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -215,6 +90,16 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/health":
             self._json(200, {"ok": True})
             return
+        if path == "/api/stock" or path.startswith("/api/stock/"):
+            tipo = path.split("/")[-1] if path.startswith("/api/stock/") else None
+            if tipo == "stock":
+                tipo = None
+            db = connect()
+            try:
+                self._json(200, list_stock(db, tipo))
+            finally:
+                db.close()
+            return
         if path == "/api/notificaciones/status":
             self._json(
                 200,
@@ -227,12 +112,29 @@ class Handler(BaseHTTPRequestHandler):
                 },
             )
             return
-        if path != "/api/componentes":
+        store = catalog_from_path(path)
+        if store is None:
             self._json(404, {"error": "No encontrado"})
             return
+        prefix = f"/api/{store.table}"
         db = connect()
         try:
-            self._json(200, list_rows(db))
+            if path == prefix:
+                self._json(200, list_rows(db, store))
+                return
+            extra = path[len(prefix) + 1 :] if path.startswith(prefix + "/") else ""
+            row_id = parse_optional_id(extra)
+            if row_id is None:
+                self._json(404, {"error": "No encontrado"})
+                return
+            row = get_row(db, store, row_id)
+            if row is None:
+                if store.table == "consumibles":
+                    self._json(200, list_rows(db, store))
+                    return
+                self._json(404, {"error": "No encontrado"})
+                return
+            self._json(200, row)
         finally:
             db.close()
 
@@ -241,14 +143,37 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/notificaciones":
             self._post_notificacion()
             return
+        if path in {"/api/stock/piezas", "/api/stock/consumibles"}:
+            self._save_stock(path)
+            return
         self._save_all()
+
+    def _save_stock(self, path: str) -> None:
+        kind = "consumibles" if path.endswith("/consumibles") else "piezas"
+        try:
+            payload = self._read_json()
+        except json.JSONDecodeError:
+            self._json(400, {"error": "JSON inválido"})
+            return
+        if not isinstance(payload, list):
+            self._json(400, {"error": "Se esperaba una lista de filas de stock"})
+            return
+        db = connect()
+        try:
+            saved = apply_stock_updates(db, kind, payload)
+            self._json(200, saved)
+        except (TypeError, ValueError, KeyError) as error:
+            self._json(400, {"error": str(error)})
+        finally:
+            db.close()
 
     def do_PUT(self) -> None:
         self._save_all()
 
     def _save_all(self) -> None:
         path = urlparse(self.path).path.rstrip("/")
-        if path != "/api/componentes":
+        store = catalog_from_path(path)
+        if store is None or path != f"/api/{store.table}":
             self._json(404, {"error": "No encontrado"})
             return
         try:
@@ -257,11 +182,11 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": "JSON inválido"})
             return
         if not isinstance(payload, list):
-            self._json(400, {"error": "Se esperaba una lista de componentes"})
+            self._json(400, {"error": f"Se esperaba una lista de {store.label}"})
             return
         db = connect()
         try:
-            saved = replace_rows(db, payload)
+            saved = replace_rows(db, payload, store)
             self._json(200, saved)
         except (TypeError, ValueError, KeyError) as error:
             self._json(400, {"error": str(error)})
@@ -311,7 +236,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self) -> None:
         path = urlparse(self.path).path.rstrip("/")
-        prefix = "/api/componentes/"
+        store = catalog_from_path(path)
+        if store is None:
+            self._json(404, {"error": "No encontrado"})
+            return
+        prefix = f"/api/{store.table}/"
         if not path.startswith(prefix):
             self._json(404, {"error": "No encontrado"})
             return
@@ -322,9 +251,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         db = connect()
         try:
-            deleted = delete_row(db, row_id)
+            deleted = delete_row(db, row_id, store)
             if not deleted:
-                self._json(404, {"error": "Componente no existe"})
+                self._json(404, {"error": f"{store.label.rstrip('s').capitalize()} no existe"})
                 return
             self._json(200, {"ok": True, "id": row_id})
         finally:
@@ -337,6 +266,9 @@ def main() -> None:
     start_reporte_diario()
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     print(f"API componentes en http://127.0.0.1:{PORT}/api/componentes")
+    print(f"API consumibles en http://127.0.0.1:{PORT}/api/consumibles")
+    print(f"API stock en http://127.0.0.1:{PORT}/api/stock")
+    print(f"API entradas en http://127.0.0.1:{PORT}/api/entradas_salidas")
     print(f"API notificaciones POST http://127.0.0.1:{PORT}/api/notificaciones")
     print(f"WhatsApp Meta: {'listo' if is_configured() else 'pendiente (sin token)'}")
     print(f"Reporte WhatsApp diario a las {report_time()}")

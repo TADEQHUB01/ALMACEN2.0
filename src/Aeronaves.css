@@ -84,7 +84,7 @@ body:has(.aeronaves-page) #root {
 
   font-weight: 700;
 
-  color: #671223;
+  color: var(--brand);
 
   padding: 0;
 
@@ -201,13 +201,13 @@ body:has(.aeronaves-page) #root {
 
   font-weight: 700;
 
-  color: #671223;
+  color: var(--brand);
 
   padding: 0.15rem 0.55rem;
 
   border-radius: 999px;
 
-  background: rgb(103 18 35 / 8%);
+  background: var(--brand-faint);
 
 }
 
@@ -275,7 +275,7 @@ body:has(.aeronaves-page) #root {
 
   border-width: 2px;
 
-  background: #faf8f3;
+  background: var(--surface-warm);
 
 }
 
@@ -313,11 +313,11 @@ body:has(.aeronaves-page) #root {
 
 .aeronaves-page .aeronaves-chip-count {
 
-  color: #671223;
+  color: var(--brand);
 
-  background: rgb(103 18 35 / 8%);
+  background: var(--brand-faint);
 
-  border-color: rgb(103 18 35 / 18%);
+  border-color: var(--brand-mid);
 
 }
 
@@ -341,7 +341,7 @@ body:has(.aeronaves-page) #root {
 
   flex-direction: column;
 
-  border: 2px solid #c0b07d;
+  border: 2px solid var(--trim);
 
   border-radius: 10px;
 
@@ -365,7 +365,7 @@ body:has(.aeronaves-page) #root {
 
   font-weight: 700;
 
-  color: #671223;
+  color: var(--brand);
 
   text-align: left;
 
@@ -421,7 +421,7 @@ body:has(.aeronaves-page) #root {
 
   border-radius: 999px;
 
-  background: #671223;
+  background: var(--brand);
 
   color: #fff;
 
@@ -586,7 +586,7 @@ body:has(.aeronaves-page) #root {
 
   font-weight: 700;
 
-  color: #671223;
+  color: var(--brand);
 
 }
 
@@ -610,7 +610,7 @@ body:has(.aeronaves-page) #root {
 
   box-sizing: border-box;
 
-  border: 1px solid #c0b07d;
+  border: 1px solid var(--trim);
 
   border-radius: 8px;
 
@@ -708,7 +708,7 @@ body:has(.aeronaves-page) #root {
 
   font-weight: 700;
 
-  color: #671223;
+  color: var(--brand);
 
   text-transform: uppercase;
 
@@ -762,7 +762,7 @@ body:has(.aeronaves-page) #root {
 
   border-radius: 8px;
 
-  background: #faf8f3;
+  background: var(--surface-warm);
 
   border: 1px solid rgb(192 176 125 / 30%);
 
@@ -833,7 +833,7 @@ body:has(.aeronaves-page) #root {
 
     font-weight: 700;
 
-    color: #671223;
+    color: var(--brand);
 
     text-transform: uppercase;
 

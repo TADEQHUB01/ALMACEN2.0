@@ -1,5 +1,6 @@
 import { useState } from "react";
-import gobiernoLogo from './assets/GOBIERNO.jpg';
+import aviaMintLogo from './assets/aviamint-logo.png';
+import { ENABLE_EMS } from './appConfig.js';
 import './Login.css';
 
 
@@ -14,11 +15,13 @@ export default function Login({ onLogin }) {
     const password = pass.trim();
 
     if (username === "admin1" && password === "1234") {
-      onLogin("main1");
+      onLogin({ page: "main1", username: "admin1" });
     } else if ((username === "user" || username === "user1") && password === "1234") {
-      onLogin("main2");
+      onLogin({ page: "main2", username: username === "user1" ? "user1" : "user" });
     } else if (username === "admin2" && password === "1234") {
-      onLogin("main3");
+      onLogin({ page: "main3", username: "admin2" });
+    } else if (ENABLE_EMS && username === "user3" && password === "1234") {
+      onLogin({ page: "meds", username: "user3" });
     } else {
       alert("Credenciales inválidas");
     }
@@ -27,7 +30,7 @@ export default function Login({ onLogin }) {
   return (
     <div className="login-page">
       <header>
-        <img className="gobierno-logo" src={gobiernoLogo} alt="Gobierno" />
+        <img className="gobierno-logo" src={aviaMintLogo} alt="AviaMint" />
       </header>
       <div className="login-heading">
         <h1>Sistema de gestión de almacén</h1>

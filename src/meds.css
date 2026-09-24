@@ -1,0 +1,61 @@
+body:has(.meds-page) #root {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border: none;
+}
+
+.meds-page .dashboard-grid-scroll {
+  min-width: 88rem;
+}
+
+.meds-page .dashboard-grid-header,
+.meds-page .dashboard-grid-row {
+  grid-template-columns:
+    minmax(3.75rem, 0.4fr)
+    minmax(0, 1.4fr)
+    minmax(0, 1.05fr)
+    minmax(0, 1.1fr)
+    minmax(0, 0.7fr)
+    minmax(0, 0.45fr)
+    minmax(0, 0.4fr)
+    minmax(0, 0.4fr)
+    minmax(0, 0.8fr)
+    minmax(7.5rem, 0.8fr);
+  min-width: 88rem;
+}
+
+.meds-page .dashboard-cell.header {
+  white-space: nowrap;
+}
+
+.meds-page .dashboard-cell select,
+.meds-page .dashboard-cell input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  color: #222120;
+}
+
+.meds-page .dashboard-panel-item strong,
+.meds-page .dashboard-panel-item select {
+  word-break: break-word;
+}
+
+.meds-page .dashboard-panel-item select,
+.meds-page .dashboard-panel-item input[type='text'],
+.meds-page .dashboard-panel-item input[type='date'] {
+  width: 100%;
+  margin-top: 0.25rem;
+  border: 1px solid var(--trim);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-weight: 700;
+  color: #222120;
+  padding: 0.35rem 0.4rem;
+  box-sizing: border-box;
+}

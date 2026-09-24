@@ -33,7 +33,8 @@ body:has(.main3-page) #root {
   max-height: calc(100vh - 150px - 1rem);
   background: #fff;
   box-sizing: border-box;
-  box-shadow: 0 4px 12px rgb(109, 109, 109);
+  box-shadow: 0 8px 24px rgb(20 20 20 / 16%);
+  border-radius: 12px 12px 0 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -74,8 +75,8 @@ body:has(.main3-page) #root {
   gap: 0.05rem;
   min-width: 8.5rem;
   padding: 0.3rem 0.75rem;
-  border: 2px solid #C0B07D;
-  border-radius: 8px;
+  border: 1px solid var(--trim);
+  border-radius: 10px;
   background: #fff;
   box-sizing: border-box;
 }
@@ -105,12 +106,15 @@ body:has(.main3-page) #root {
 .main3-page .admin-actions {
   display: flex;
   flex-direction: row;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: nowrap;
   gap: 0.45rem;
   margin-left: auto;
 }
 
 .main3-page .admin-action-box.active {
-  background: #671223;
+  background: var(--brand);
   color: #fff;
 }
 
@@ -134,7 +138,7 @@ body:has(.main3-page) #root {
   overflow-y: auto;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
-  scrollbar-color: #C0B07D #f5f3ee;
+  scrollbar-color: var(--trim) var(--trim-soft);
 }
 
 .main3-page .dashboard-grid-scroll {
@@ -153,12 +157,12 @@ body:has(.main3-page) #root {
 }
 
 .main3-page .dashboard-grid::-webkit-scrollbar-track {
-  background: #f5f3ee;
+  background: var(--trim-soft);
   border-radius: 8px;
 }
 
 .main3-page .dashboard-grid::-webkit-scrollbar-thumb {
-  background: #C0B07D;
+  background: var(--trim);
   border-radius: 8px;
 }
 
@@ -234,9 +238,9 @@ body:has(.main3-page) #root {
 }
 
 .main3-page .dashboard-cell.estado-col {
-  border: 2px solid #C0B07D;
+  border: 2px solid var(--trim);
   border-radius: 8px;
-  background: #faf8f3;
+  background: var(--surface-warm);
   overflow: visible;
 }
 
@@ -307,7 +311,7 @@ body:has(.main3-page) #root {
 
 .main3-page .cell-image-upload span {
   font-size: 0.7rem;
-  color: #671223;
+  color: var(--brand);
 }
 
 .main3-page .cell-image-upload input,
@@ -341,12 +345,12 @@ body:has(.main3-page) #root {
   justify-content: center;
   min-width: 2.6rem;
   padding: 0.15rem 0.4rem;
-  border: 2px solid #C0B07D;
+  border: 2px solid var(--trim);
   border-radius: 6px;
   background: #fff;
   font-size: 0.68rem;
   font-weight: 700;
-  color: #671223;
+  color: var(--brand);
   letter-spacing: 0.02em;
 }
 
@@ -389,13 +393,13 @@ body:has(.main3-page) #root {
 
 .react-datepicker {
   font-family: inherit;
-  border: 2px solid #C0B07D;
+  border: 2px solid var(--trim);
   border-radius: 8px;
   overflow: hidden;
 }
 
 .react-datepicker__header {
-  background: #671223;
+  background: var(--brand);
   border-bottom: none;
   padding-top: 0.7rem;
 }
@@ -413,19 +417,19 @@ body:has(.main3-page) #root {
 
 .react-datepicker__day--selected,
 .react-datepicker__day--keyboard-selected {
-  background: #671223;
+  background: var(--brand);
   color: #fff;
 }
 
 .react-datepicker__day:hover {
-  background: #C0B07D;
+  background: var(--trim);
   color: #222120;
 }
 
 .react-datepicker__today-button {
-  background: #faf8f3;
-  border-top: 1px solid #C0B07D;
-  color: #671223;
+  background: var(--surface-warm);
+  border-top: 1px solid var(--trim);
+  color: var(--brand);
   font-weight: 700;
 }
 
@@ -467,7 +471,7 @@ body:has(.main3-page) #root {
   width: 1.45rem;
   height: 1.45rem;
   padding: 0;
-  border: 2px solid #C0B07D;
+  border: 2px solid var(--trim);
   border-radius: 6px;
   background: #fff;
   color: #222120;
@@ -512,7 +516,7 @@ body:has(.main3-page) #root {
 }
 
 .main3-page .dashboard-grid-row.selectable:hover .dashboard-cell:not(.estado-col) {
-  background: #faf8f3;
+  background: var(--surface-warm);
 }
 
 .main3-page .dashboard-grid-row.row-selected .dashboard-cell:not(.estado-col),
@@ -583,7 +587,7 @@ body:has(.main3-page) #root {
   height: 2.4rem;
   transform: translate(-50%, -50%);
   border-radius: 99px;
-  background: #C0B07D;
+  background: var(--trim);
 }
 
 .main3-page .dashboard-panel.minimized {
@@ -616,12 +620,12 @@ body:has(.main3-page) #root {
 .main3-page .dashboard-panel-save,
 .main3-page .dashboard-panel-toggle {
   padding: 0.35rem 0.7rem;
-  border: 2px solid #C0B07D;
+  border: 2px solid var(--trim);
   border-radius: 8px;
   background: #fff;
   font-size: 0.8rem;
   font-weight: 700;
-  color: #671223;
+  color: var(--brand);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -641,7 +645,7 @@ body:has(.main3-page) #root {
   margin: 0;
   font-size: 1.15rem;
   font-weight: 700;
-  color: #671223;
+  color: var(--brand);
 }
 
 .main3-page .dashboard-panel-empty {
@@ -657,7 +661,7 @@ body:has(.main3-page) #root {
 }
 
 .main3-page .dashboard-panel-item {
-  border: 2px solid #C0B07D;
+  border: 2px solid var(--trim);
   border-radius: 8px;
   background: #fff;
   padding: 0.55rem 0.7rem;
@@ -694,7 +698,7 @@ body:has(.main3-page) #root {
   width: 100%;
   min-height: 6rem;
   resize: vertical;
-  border: 2px solid #C0B07D;
+  border: 2px solid var(--trim);
   border-radius: 8px;
   background: #fff;
   padding: 0.6rem 0.7rem;
@@ -722,11 +726,91 @@ body:has(.main3-page) #root {
   color: #E02B2B;
 }
 
+.main3-page .dashboard-panel-inherited {
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #666;
+}
+
 .main3-page .dashboard-panel-urgente-desde {
   font-style: normal;
   font-size: 0.72rem;
   font-weight: 700;
   color: #E02B2B;
+}
+
+.main3-page .dashboard-panel-item-estado {
+  grid-column: 1 / -1;
+  gap: 0.5rem;
+}
+
+.main3-page .compra-estado-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+
+.main3-page .compra-estado-btn {
+  min-width: 0;
+  min-height: 2.25rem;
+  padding: 0.45rem 0.5rem;
+  border: 2px solid var(--trim);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--brand);
+  cursor: pointer;
+}
+
+.main3-page .compra-estado-btn.estado-sin-estado.active {
+  background: #dbeefe;
+  border-color: #4A9FD4;
+  color: #1d5f86;
+}
+
+.main3-page .compra-estado-btn.estado-pendeinte.active {
+  background: #fff3cd;
+  border-color: #c79212;
+  color: #8a5a00;
+}
+
+.main3-page .compra-estado-btn.estado-urgente.active {
+  background: #fde2e2;
+  border-color: #E02B2B;
+  color: #9b1c1c;
+}
+
+.main3-page .compra-estado-btn.estado-comprado.active {
+  background: #d4edda;
+  border-color: #2C833C;
+  color: #1f5c2a;
+}
+
+.main3-page .compra-estado-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.main3-page .compra-estado-checklist {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #8a5a00;
+}
+
+.main3-page .compra-estado-checklist li {
+  margin: 0.15rem 0;
+}
+
+.main3-page .dashboard-panel-comprada-ok {
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #2C833C;
 }
 
 .main3-page .dashboard-panel-history {
@@ -738,23 +822,23 @@ body:has(.main3-page) #root {
 .main3-page .dashboard-panel-history-toggle {
   width: 100%;
   padding: 0.4rem 0.7rem;
-  border: 2px solid #C0B07D;
+  border: 2px solid var(--trim);
   border-radius: 8px;
   background: #fff;
   font-size: 0.85rem;
   font-weight: 700;
-  color: #671223;
+  color: var(--brand);
   cursor: pointer;
 }
 
 .main3-page .dashboard-panel-history-toggle.open {
-  background: #671223;
+  background: var(--brand);
   color: #fff;
-  border-color: #671223;
+  border-color: var(--brand);
 }
 
 .main3-page .dashboard-panel-history-list {
-  border: 2px solid #C0B07D;
+  border: 2px solid var(--trim);
   border-radius: 8px;
   background: #fff;
   padding: 0.55rem;
@@ -793,7 +877,7 @@ body:has(.main3-page) #root {
 
 .main3-page .dashboard-panel-history-list li strong {
   font-size: 0.78rem;
-  color: #671223;
+  color: var(--brand);
 }
 
 .main3-page .dashboard-panel-history-list li em,
@@ -815,13 +899,13 @@ body:has(.main3-page) #root {
 .main3-page .dashboard-panel-image span {
   font-size: 0.75rem;
   font-weight: 600;
-  color: #671223;
+  color: var(--brand);
 }
 
 .main3-page .dashboard-panel-image-box {
   flex: 1;
   min-height: 8rem;
-  border: 2px dashed #C0B07D;
+  border: 2px dashed var(--trim);
   border-radius: 8px;
   background: #fff;
   display: flex;
@@ -850,7 +934,7 @@ body:has(.main3-page) #root {
 }
 
 .main3-page .dashboard-panel-file strong {
-  color: #671223;
+  color: var(--brand);
   font-size: 0.95rem;
 }
 
@@ -864,7 +948,7 @@ body:has(.main3-page) #root {
 .main3-page .dashboard-panel-file-link {
   font-size: 0.8rem;
   font-weight: 700;
-  color: #671223;
+  color: var(--brand);
   text-decoration: none;
 }
 
@@ -874,7 +958,7 @@ body:has(.main3-page) #root {
 
 .main3-page .dashboard-panel-image-error {
   margin: 0;
-  color: #671223;
+  color: var(--brand);
   font-size: 0.8rem;
   font-weight: 600;
 }
@@ -884,8 +968,8 @@ body:has(.main3-page) #root {
   align-items: center;
   gap: 0.4rem;
   padding: 0.5rem 0.9rem;
-  border: 2px solid #C0B07D;
-  border-radius: 8px;
+  border: 1px solid var(--trim);
+  border-radius: 10px;
   background: #fff;
   font-size: 0.85rem;
   font-weight: 600;
@@ -893,6 +977,7 @@ body:has(.main3-page) #root {
   cursor: pointer;
   box-sizing: border-box;
   white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .main3-page .admin-action-box img {
@@ -900,6 +985,13 @@ body:has(.main3-page) #root {
   height: auto;
   display: block;
   flex-shrink: 0;
+}
+
+.main3-page .filter-box {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 6.1rem;
+  overflow: visible;
 }
 
 .main3-page .filter-box.expanded {
@@ -941,7 +1033,7 @@ body:has(.main3-page) #root {
   width: 36px;
   height: 36px;
   padding: 0;
-  border: 2px solid #C0B07D;
+  border: 2px solid var(--trim);
   border-radius: 6px;
   background: #fff;
   font-size: 1rem;
@@ -956,7 +1048,7 @@ body:has(.main3-page) #root {
 }
 
 .main3-page .subpage-box.active {
-  background: #671223;
+  background: var(--brand);
   color: #fff;
 }
 
@@ -966,7 +1058,7 @@ body:has(.main3-page) #root {
   left: 0;
   width: 100%;
   height: 150px;
-  background: #671223;
+  background: var(--header-bg);
   box-sizing: border-box;
   z-index: 10;
   overflow: visible;
@@ -992,40 +1084,41 @@ body:has(.main3-page) #root {
 
 .main3-page .header-btn img {
   display: block;
-  height: 80px;
+  height: 48px;
   width: auto;
   object-fit: contain;
 }
 
 .main3-page .header-popup {
   position: absolute;
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 129px;
+  top: calc(100% + 8px);
+  right: 0;
+  left: auto;
+  transform: none;
+  width: 11.5rem;
   min-height: 62px;
   box-sizing: border-box;
-  background: rgba(233, 213, 171, 0.24);
-  border-radius: 16px;
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
-  backdrop-filter: blur(7.4px);
-  -webkit-backdrop-filter: blur(7.4px);
-  border: 1px solid rgba(233, 213, 171, 0.3);
+  border-radius: 18px;
   padding: 12px 0;
   overflow: visible;
+  z-index: 20;
 }
 
 .main3-page .header-popup::before {
   content: "";
   position: absolute;
-  top: -10px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 0;
-  height: 0;
-  border-left: 10px solid transparent;
-  border-right: 10px solid transparent;
-  border-bottom: 10px solid rgba(233, 213, 171, 0.45);
+  top: -7px;
+  right: 2.15rem;
+  left: auto;
+  width: 14px;
+  height: 14px;
+  transform: translateX(50%) rotate(45deg);
+  background: rgb(255 255 255 / 28%);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-left: 1px solid var(--glass-border);
+  border-top: 1px solid var(--glass-border);
+  box-shadow: -2px -2px 10px rgb(0 0 0 / 6%);
 }
 
 .main3-page .header-popup-title {
@@ -1034,7 +1127,7 @@ body:has(.main3-page) #root {
   font-size: 14px;
   font-weight: 600;
   color: #000000;
-  border-bottom: 1px solid rgba(103, 18, 35, 0.2);
+  border-bottom: 1px solid var(--brand-line);
 }
 
 .main3-page .header-popup ul {
@@ -1051,14 +1144,72 @@ body:has(.main3-page) #root {
 }
 
 .main3-page .header-popup li:hover {
-  background: rgba(103, 18, 35, 0.1);
+  background: var(--brand-shadow-strong);
+}
+
+.main3-page .header-popup-wide {
+  width: 16.5rem;
+}
+
+.main3-page .header-popup-perfil-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.main3-page .header-popup-avatar {
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 50%;
+  border: 2px solid var(--trim);
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--brand);
+}
+
+.main3-page .header-popup-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.main3-page .header-popup-perfil-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.main3-page .header-popup-perfil-text strong {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--brand);
+}
+
+.main3-page .header-popup-perfil-text em {
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #555;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .main3-page .gobierno-logo {
   position: relative;
-  height: 56px;
+  height: 52px;
   width: auto;
+  max-width: 140px;
   object-fit: contain;
+  background: #fff;
+  padding: 2px 4px;
   border-radius: 12px;
   z-index: 11;
 }

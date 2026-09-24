@@ -3,6 +3,23 @@ import { useEffect, useState } from 'react'
 const MEXICO_TZ = 'America/Mexico_City'
 const REFRESH_MS = 60_000
 const TICK_MS = 15_000
+const TIME_SYNC_KEY = 'almacen2-time-sync'
+export const TIME_SYNC_MAX_STALE_MS = 8 * 60 * 60 * 1000
+
+const loadTimeSyncRecord = () => {
+  try {
+    const raw = localStorage.getItem(TIME_SYNC_KEY)
+    const parsed = raw ? JSON.parse(raw) : null
+    if (!parsed || typeof parsed !== 'object') return {}
+    return parsed
+  } catch {
+    return {}
+  }
+}
+
+const saveTimeSyncRecord = (record) => {
+  localStorage.setItem(TIME_SYNC_KEY, JSON.stringify(record))
+}
 
 let originInternetMs = null
 let originPerfMs = null
@@ -17,7 +34,39 @@ const notify = () => {
 const applySync = (internetMs) => {
   originInternetMs = internetMs
   originPerfMs = performance.now()
+  saveTimeSyncRecord({
+    lastInternetMs: internetMs,
+    lastLocalMs: Date.now(),
+  })
   notify()
+}
+
+export const isTimeSyncLocked = () => {
+  const record = loadTimeSyncRecord()
+  const nowLocal = Date.now()
+  const synced = getSyncedDate()
+
+  if (originInternetMs != null && synced) {
+    if (synced.getTime() - originInternetMs > TIME_SYNC_MAX_STALE_MS) return true
+  }
+
+  if (Number.isFinite(record.lastLocalMs)) {
+    if (nowLocal + 60_000 < record.lastLocalMs) return true
+    if (nowLocal - record.lastLocalMs > TIME_SYNC_MAX_STALE_MS) return true
+    return false
+  }
+
+  if (!Number.isFinite(record.firstLocalMs)) {
+    saveTimeSyncRecord({ ...record, firstLocalMs: nowLocal })
+    return false
+  }
+
+  return nowLocal - record.firstLocalMs > TIME_SYNC_MAX_STALE_MS
+}
+
+export const checkInternetTimeLock = async () => {
+  await syncInternetTime()
+  return isTimeSyncLocked()
 }
 
 export const getSyncedDate = () => {
@@ -92,7 +141,8 @@ export const syncInternetTime = () => {
 export const ensureInternetDate = async () => {
   const current = getSyncedDate()
   if (current) return current
-  return syncInternetTime()
+  const synced = await syncInternetTime()
+  return synced || new Date()
 }
 
 const mexicoParts = (date) => {

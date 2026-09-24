@@ -1,6 +1,9 @@
 export const PIEZAS_STORAGE_KEY = 'almacen2-piezas'
 export const COMPRAS_STORAGE_KEY = 'almacen2-compras'
 export const PEDIR_STORAGE_KEY = 'almacen2-ordenes-pedir'
+export const EMS_STORAGE_KEY = 'almacen2-ems-v2'
+
+export const emsOrdenKey = (emsId) => `ems-${Number(emsId)}`
 
 export const piezaOrdenKey = (piezaId) => `pieza-${Number(piezaId)}`
 
